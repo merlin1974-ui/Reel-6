@@ -1,0 +1,57 @@
+# REEL-6: playable keys and custom pieces
+
+REEL-6 (a working title) is a fork of AMB-1 by Charles Vestal. AMB-1's eight pieces are unchanged and sound the same.
+Everything AMB-1's [manual](MANUAL.md) says about them still holds; this page covers what is new.
+
+## The keys can play
+
+Hold HOME and press EDIT. The keys change from **the scale** (AMB-1's way: a key adds or removes its note) to **play**.
+Do it again to change back. The eight pieces start with the scale, the custom ones start with play, and both are remembered.
+
+- In the eight pieces the keys play the layer whose page you opened last: Pad, Bells, Bass or Pulse.
+- In a custom piece they play the selected loop's instrument.
+- OCT- and OCT+ move the keys by an octave, up to two either way. How hard you strike a key counts.
+- MIDI notes on channel 1 do the same as the keys.
+
+## Custom pieces
+
+Turn PRESETS past the eighth piece: Custom 1 to Custom 4. Each has six loops. A loop has its own instrument and its own
+length in beats, so the loops drift against each other.
+
+| Control | In a custom piece |
+|---|---|
+| ALGORITHM | Selects a loop. With HOME held: the mode |
+| REC | Records the keys into the selected loop, over what is there. Again: stops |
+| HOME + REC | Freeze (REC alone in the eight pieces) |
+| HOME + OCT- | Undoes the last recording, clear or grow. Again: redoes it |
+| HOME + OCT+ | Grows the loop: AMB-1 fills it, by Density |
+| HOME + SAVE | Clears the loop |
+| SAVE | Saves everything. Held for 1.5 s: this piece goes back to what was last saved |
+| ENV: Loop | Level, Sound, Beats (1 to 64), Octave |
+| ARP: Tone | Tone, Ring, Pan, Space |
+| LFO: Take | Evolve, Notes, Snap, Density |
+| SEQ: Layers | AMB-1's own Pad, Bells, Bass and Pulse, under your loops. They start at 0 |
+
+- **Sound:** Rhodes, Voices, Bell, Bass, Organ, Piano, Pluck, Thump, Hats. A loop holds notes, not audio, so you can change
+  its instrument after recording.
+- **Ring:** how slowly a held sound swells and fades, or how long a struck one lasts.
+- **Space:** how much goes to the echo and the reverb.
+- **Notes:** Follow moves the loop with the chords and keeps it in the scale. Fixed plays what you played.
+- **Evolve:** at 0 the loop repeats exactly. Turned up, notes wander, rest and come home. What you recorded is never
+  changed: turn it back to 0 and it is there. (Evolve on the HOME page is for AMB-1's own layers.)
+- **Snap:** Off, 1/16, 1/8 or 1/4, as you record. Off keeps time to 1/24 of a beat.
+
+A loop holds 48 notes. Ten notes sound at once, across the loops and the keys; past that, the faintest gives way.
+MIDI out: the keys on channel 4, the loops on channels 11 to 16.
+
+## Building and installing it
+
+`.github/workflows/build.yml` compiles it on GitHub, runs the tests and puts an install page at
+`https://OWNER.github.io/REPOSITORY/install/`. The repository must be public (or on a paid plan), with
+Settings > Pages > Source set to "GitHub Actions". The firmware file is also in each run's REEL-6-firmware download.
+
+## Not done yet
+
+- It has not run on an FM-1. The CPU load there has not been measured.
+- The package ID in `app/fm1.toml` (FM-1_66) is a guess at a free number.
+- The words file and links for the screen reader are still AMB-1's.

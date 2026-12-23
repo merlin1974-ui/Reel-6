@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "reel",
+  "name": "REEL-6",
+  "author": "Charles Vestal (AMB-1), modified",
+  "license": "MPL-2.0",
+  "tagline": "AMB-1 with playable keys and your own tape loops",
+  "description": "A fork of AMB-1, the generative ambient machine. Its eight pieces are as they were. The keys can also play, and four custom pieces hold six note loops each: record or grow a loop, and give each its own instrument and length.",
+  "tags": ["ambient", "generative", "fm"],
+  "install": "https://charlesvestal.github.io/fm1-amb/install/",
+  "site": "https://charlesvestal.github.io/fm1-amb/",
+  "source": "https://github.com/charlesvestal/fm1-amb",
+  "screenshot": "docs/img/screen-garden.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "velocity", "pressure", "screen-reader"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+}

@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MPL-2.0
+# Builds REEL-6 for the FM-1 on GitHub's computers and puts it on this repository's own page, with a web installer:
+#   https://OWNER.github.io/REPOSITORY/install/
+# Settings > Pages > Source must be "GitHub Actions" (once). Runs on every push to main, or by hand from Actions.
+name: Build REEL-6
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version (X.Y)
+        default: "0.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reel-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || '0.1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: fm1-base and felucca-bsp, at the commits this was written on
+        run: |
+          set -euo pipefail
+          rm -rf base
+          git clone -q https://github.com/charlesvestal/fm1-base base
+          git -C base checkout -q 97bb325e54d1f5a2187228956a350a2416f1c9f7
+          git -C base submodule update --init --recursive -q
+
+      - name: The compiler (JieLi's, checked against fm1-base's pinned SHA-256) and the tools
+        run: |
+          set -euo pipefail
+          sh base/tools/setup_toolchain.sh --only jieli,ac79-sdk
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends emscripten libfribidi0 python3-venv
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q Pillow
+          # Ubuntu's emcc is older and has another name for one option
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '%s\n' '#!/bin/bash' 'a=(); for x in "$@"; do a+=("${x/STACK_SIZE=/TOTAL_STACK=}"); done' \
+            'exec /usr/bin/emcc "${a[@]}"' > "$RUNNER_TEMP/bin/emcc"
+          chmod +x "$RUNNER_TEMP/bin/emcc"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+          echo "JIELI_TOOLCHAIN=$PWD/base/.toolchain/jieli/toolchain" >> "$GITHUB_ENV"
+          echo "AC79_SDK=$PWD/base/.toolchain/ac79-sdk" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "the version is X.Y"; exit 1; }
+          # the pages link to the source: this repository
+          sed -i "s#^repo = .*#repo = \"https://github.com/$GITHUB_REPOSITORY\"#" app/fm1.toml
+          sh build.sh --release "$VERSION"
+          ls -l app/build
+
+      - name: Test (the package too)
+        run: |
+          set -euo pipefail
+          cp "app/build/reel-$VERSION.fwsc" app/build/reel.fwsc
+          sh tests/run_tests.sh
+
+      - name: The page
+        run: |
+          set -euo pipefail
+          sh build.sh --web --release "$VERSION"
+          "$PYTHON" base/tools/make_site.py app "app/build/reel-$VERSION.fwsc" "$VERSION" site-out
+          sed 's#href="fonts/fonts.css"#href="../fonts/fonts.css"#' web/reel/emulator-page.html > site-out/emu/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REEL-6-firmware
+          path: app/build/reel-*.fwsc
+          if-no-files-found: error
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site-out
+
+  page:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

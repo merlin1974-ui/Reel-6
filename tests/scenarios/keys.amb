@@ -1,0 +1,59 @@
+# the eight pieces: the keys are the scale; HOME + EDIT and they play the open layer's sound
+wait 300
+expect keys 0
+press HOME
+tap EDIT
+release HOME
+expect keys 1
+expect view 0
+wait 100
+shot keys.png
+key 4 down 100
+wait 200
+expect voices 1
+expect pool 0x6AD
+expect_out USB 93 39 64
+key 4 up
+wait 2500
+expect voices 0
+# the bass, an octave down; the bells ring on when let go
+tap LFO
+key 0 down 80
+wait 100
+expect voices 1
+key 0 up
+tap ARP
+tapkey 7 100
+wait 400
+expect voices >0
+# the keys' octave
+tap OCT+
+expect par21 0
+out
+key 0 down 100
+wait 30
+expect_out USB 93 41 64
+key 0 up
+# MIDI in plays too
+out
+midi 90 3C 50
+wait 30
+expect_out USB 93 3C 50
+midi 80 3C 00
+wait 30
+expect_out USB 83 3C 00
+# at rest as well
+tap PLAY
+wait 6000
+key 2 down 100
+wait 50
+expect voices >0
+# switched back while a key is held: its note is let go
+press HOME
+tap EDIT
+release HOME
+expect keys 0
+wait 6000
+expect voices 0
+key 2 up
+expect pool 0x6AD

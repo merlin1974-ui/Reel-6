@@ -1,0 +1,159 @@
+# the custom pieces: the keys play, REC records them into the selected loop, undo, grow, clear; saved and back
+wait 300
+turn PRESET 8 60
+expect piece 8
+expect keys 1
+expect loop 0
+wait 1500
+shot empty.png
+# the keys play the loop's instrument, resting or not, and nothing is recorded
+key 4 down 90
+wait 300
+expect voices >0
+expect takenotes0 0
+key 4 up
+# a take on loop 1 (13 beats at 72: 10.8 s)
+wav custom.wav
+tap REC
+wait 30
+expect recording 1
+leds
+key 0 down 100
+wait 900
+key 0 up
+wait 600
+key 7 down 80
+key 11 down 60
+wait 1500
+key 7 up
+key 11 up
+wait 400
+shot recording.png
+tap REC
+wait 50
+expect recording 0
+expect takenotes0 3
+# round again: the loop plays by itself
+wait 4000
+wait 5000
+expect voices >0
+# undo, and again: redone
+press HOME
+tap OCT-
+release HOME
+wait 50
+expect takenotes0 0
+press HOME
+tap OCT-
+release HOME
+wait 50
+expect takenotes0 3
+expect view 0
+# the other loops grown; the last, the hats
+turn ALGO 1
+expect loop 1
+press HOME
+tap OCT+
+release HOME
+turn ALGO 1
+press HOME
+tap OCT+
+release HOME
+turn ALGO 1
+press HOME
+tap OCT+
+release HOME
+turn ALGO 1
+press HOME
+tap OCT+
+release HOME
+turn ALGO 1
+expect loop 5
+press HOME
+tap OCT+
+release HOME
+wait 50
+expect takenotes1 >0
+expect takenotes2 >0
+expect takenotes5 >0
+wait 15000
+shot full.png
+wavstop
+expect peak_db_max -0.5
+expect peak_db_min -30
+# another instrument for a loop recorded already
+turn ALGO 1
+expect loop 0
+tap ENV
+spin K2 6
+expect lp0.1 6
+wait 100
+shot loop.png
+tap ARP
+wait 100
+shot tone.png
+tap LFO
+spin K1 60
+expect lp0.8 60
+wait 100
+shot take.png
+tap SEQ
+wait 4000
+spin K1 50
+expect par0 50
+wait 100
+shot layers.png
+# HOME + ALGORITHM: the mode; HOME + REC: freeze; EDIT with HOME: the keys back to the scale
+press HOME
+turn ALGO 1
+release HOME
+expect par20 2
+expect loop 0
+press HOME
+tap REC
+release HOME
+wait 30
+expect frozen 1
+expect recording 0
+press HOME
+tap REC
+release HOME
+press HOME
+tap EDIT
+release HOME
+expect keys 0
+tapkey 1
+expect dirty 1
+press HOME
+tap EDIT
+release HOME
+expect keys 1
+# saved, and there after a power-off
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 300
+expect piece 8
+expect takenotes0 3
+expect takenotes2 >0
+expect lp0.1 6
+expect lp0.8 60
+expect par0 50
+# each custom piece has its own loops; the eight pieces are as they were
+turn PRESET 1
+expect piece 9
+expect takenotes0 0
+turn PRESET -1
+expect takenotes0 3
+# clear, then SAVE held: as last saved
+press HOME
+tap SAVE
+release HOME
+wait 50
+expect takenotes0 0
+press SAVE
+wait 1700
+release SAVE
+wait 50
+expect takenotes0 3

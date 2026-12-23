@@ -1,0 +1,189 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 Charles Vestal */
+/* The project: one flash object (OBJ_PROJ), and one for each custom piece's loops. A project of another
+ * format, or none, gives the defaults. Part of the unity build, after app.h.
+ *
+ * The pieces (their recipes are the engine's, en_piece): each keeps its own settings as you leave it;
+ * Tune and MIDI out are global. */
+project_t proj;
+cust_t cust[NCUSTOM];
+uint8_t cust_dirty;
+
+const char *piece_name(int i)
+{
+    static const char *const C[NCUSTOM] = {"Custom 1", "Custom 2", "Custom 3", "Custom 4"};
+    return i >= EN_NPIECES && i < NPIECES ? C[i - EN_NPIECES] : en_piece_name(i);
+}
+
+static int global_par(int p) { return p == P_TUNE || p == P_MIDI; }
+
+static void recipe(int i, slot_t *s)
+{
+    en_piece(i, s->par, &s->pool);
+    if (i >= EN_NPIECES)                         /* custom: Garden's space and key, its layers out of the way */
+        s->par[P_PAD] = s->par[P_BELLS] = s->par[P_BASS] = s->par[P_PULSE] = 0;
+}
+
+/* a custom piece at first: six empty loops of unequal length, an instrument each */
+static void cust_defaults(cust_t *c)
+{
+    static const int8_t D[LP_N][LP_NPAR] = {
+        /* lvl sound      len oct ton rng pan spc evo fol snp den */
+        {70, IN_RHODES,   13, 0, 40, 35, -15, 60, 0, 1, 0, 40}, {55, IN_VOICES, 17, 0, 45, 60, 15, 70, 0, 1, 0, 30},
+        {60, IN_BELL,     23, 1, 35, 60, 30, 75, 0, 1, 0, 30},  {65, IN_BASS,   16, -1, 25, 30, 0, 10, 0, 1, 0, 25},
+        {60, IN_THUMP,    12, 0, 35, 30, 0, 12, 0, 1, 1, 40},   {40, IN_HATS,   7, 0, 60, 15, -20, 20, 0, 1, 1, 50}};
+    int l, p;
+    memset(c, 0, sizeof *c);
+    c->magic = CUST_MAGIC;
+    c->format = 1u;
+    for (l = 0; l < LP_N; l++)
+        for (p = 0; p < LP_NPAR; p++)
+            c->lp[l].par[p] = D[l][p];
+}
+
+static int cust_valid(const cust_t *c)
+{
+    int l, p;
+    if (c->magic != CUST_MAGIC || c->format != 1u)
+        return 0;
+    for (l = 0; l < LP_N; l++) {
+        if (c->lp[l].n > LP_EV)
+            return 0;
+        for (p = 0; p < LP_NPAR; p++)
+            if (c->lp[l].par[p] < EN_LP_INFO[p].lo || c->lp[l].par[p] > EN_LP_INFO[p].hi)
+                return 0;
+        for (p = 0; p < c->lp[l].n; p++)
+            if (c->lp[l].ev[p].note > 127 || c->lp[l].ev[p].vel > 127 || c->lp[l].ev[p].step > 11)
+                return 0;
+    }
+    return 1;
+}
+
+static void cust_load(int c)
+{
+    if (plat_store_load(OBJ_CUST0 + (uint32_t)c, &cust[c], sizeof cust[c]) != (int)sizeof cust[c] || !cust_valid(&cust[c]))
+        cust_defaults(&cust[c]);
+    cust_dirty &= (uint8_t)~(1u << c);
+}
+
+static void take(const slot_t *s)                /* a piece's settings into play, the globals kept */
+{
+    int p;
+    for (p = 0; p < P_NPARAMS; p++)
+        if (!global_par(p))
+            proj.par[p] = s->par[p];
+    proj.pool = s->pool;
+}
+
+static void keep(void)                           /* the piece playing, into its slot */
+{
+    int p;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.slot[proj.piece].par[p] = proj.par[p];
+    proj.slot[proj.piece].pool = proj.pool;
+}
+
+void project_defaults(void)
+{
+    int i;
+    memset(&proj, 0, sizeof proj);
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    for (i = 0; i < NPIECES; i++)
+        recipe(i, &proj.slot[i]);
+    for (i = 0; i < P_NPARAMS; i++)
+        proj.par[i] = en_param_info(i)->def;
+    take(&proj.slot[0]);
+    proj.leds = 1;
+    proj.keys[1] = 1;                            /* in a custom piece the keys play */
+}
+
+static int pool_ok(uint32_t p)                   /* the root and at least two more notes */
+{
+    int n = 0, i;
+    for (i = 0; i < 12; i++)
+        n += (int)(p >> i & 1u);
+    return (p & 1u) && !(p >> 12) && n >= 3;
+}
+
+static int pars_ok(const int16_t *par)
+{
+    int i;
+    for (i = 0; i < P_NPARAMS; i++) {
+        const en_param_t *p = en_param_info(i);
+        if (par[i] < p->lo || par[i] > p->hi)
+            return 0;
+    }
+    return 1;
+}
+
+static int project_valid(void)
+{
+    int i;
+    if (proj.keys[0] > 1 || proj.keys[1] > 1)
+        return 0;
+    if (proj.magic != PROJ_MAGIC || !pool_ok(proj.pool) || !pars_ok(proj.par))
+        return 0;
+    if (proj.format != PROJ_FORMAT || proj.piece >= NPIECES)
+        return 0;
+    for (i = 0; i < NPIECES; i++)
+        if (!pool_ok(proj.slot[i].pool) || !pars_ok(proj.slot[i].par))
+            return 0;
+    return 1;
+}
+
+int project_load(void)
+{
+    int n, c;
+    for (c = 0; c < NCUSTOM; c++)
+        cust_load(c);
+    n = plat_store_load(OBJ_PROJ, &proj, sizeof proj);
+    if (n == (int)sizeof proj && project_valid())
+        return 0;
+    project_defaults();
+    return -1;
+}
+
+int project_save(void)
+{
+    int c, bad = 0;
+    keep();
+    for (c = 0; c < NCUSTOM; c++)                /* only what changed: a flash write stops the sound for a moment */
+        if (cust_dirty >> c & 1u) {
+            if (plat_store_save(OBJ_CUST0 + (uint32_t)c, &cust[c], sizeof cust[c]) == 0)
+                cust_dirty &= (uint8_t)~(1u << c);
+            else
+                bad = -1;
+        }
+    return plat_store_save(OBJ_PROJ, &proj, sizeof proj) == 0 ? bad : -1;
+}
+
+void project_piece(int i)
+{
+    keep();
+    proj.piece = (uint8_t)((i % NPIECES + NPIECES) % NPIECES);
+    take(&proj.slot[proj.piece]);
+}
+
+void project_piece_reset(void)
+{
+    slot_t s;
+    recipe(proj.piece, &s);
+    if (is_custom()) {                           /* the player's own: as last saved */
+        static project_t old;
+        if (plat_store_load(OBJ_PROJ, &old, sizeof old) == (int)sizeof old && old.magic == PROJ_MAGIC &&
+            old.format == PROJ_FORMAT && pool_ok(old.slot[proj.piece].pool) && pars_ok(old.slot[proj.piece].par))
+            s = old.slot[proj.piece];
+        cust_load(proj.piece - EN_NPIECES);
+    }
+    take(&s);
+}
+
+void project_apply(void)
+{
+    int i;
+    for (i = 0; i < P_NPARAMS; i++)
+        en_set(i, proj.par[i]);
+    en_pool(proj.pool);
+    en_lp_load(is_custom() ? cust_now()->lp : 0);
+}

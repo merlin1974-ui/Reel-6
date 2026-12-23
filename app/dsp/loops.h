@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* The player's own tape loops, and the keys as an instrument (not in AMB-1; built into its engine, amb.c).
+ *
+ * Six loops of notes, each with its own instrument, length and place. A loop holds notes, not sound: what was
+ * played can change its instrument afterwards. Loops run at 24 ticks a quarter note, the MIDI clock's.
+ * A note keeps both what was played (for a loop that stays as played) and where it lay on the scale, counted from the
+ * chord's degree (for a loop that follows the harmony).
+ *
+ * Threads, as amb.h: the main loop posts commands, the render does the work. The loops belong to the render; the UI
+ * takes its copy with en_lp_get when en_lp_edits has moved. */
+#pragma once
+#include <stdint.h>
+
+#define LP_N 6                         /* loops */
+#define LP_LIVE 6                      /* and the keys' own settings, where no loop is selected (the eight pieces) */
+#define LP_EV 48                       /* notes a loop */
+#define LP_TPQ 24                      /* ticks a quarter note */
+#define LP_LEN_MAX 64                  /* quarter notes */
+
+/* instruments */
+enum { IN_RHODES, IN_VOICES, IN_BELL, IN_BASS, IN_ORGAN, IN_PIANO, IN_PLUCK, IN_THUMP, IN_HATS, IN_N };
+extern const char *const EN_INST_NAME[IN_N];
+
+/* a loop's settings */
+enum {
+    LP_LEVEL, LP_SOUND, LP_LEN, LP_OCT,           /* Loop page */
+    LP_TONE, LP_RING, LP_PAN, LP_SPACE,           /* Tone page */
+    LP_EVOLVE, LP_FOLLOW, LP_SNAP, LP_DENS,       /* Take page */
+    LP_NPAR
+};
+typedef struct {
+    int8_t lo, hi;
+} lp_info_t;
+extern const lp_info_t EN_LP_INFO[LP_NPAR];
+void en_lp_text(int p, int v, char *buf);         /* the value as the screen shows it (10 bytes) */
+
+typedef struct {
+    uint16_t t, len;                   /* ticks: when in the loop, and how long */
+    uint8_t note, vel;                 /* as played (MIDI) */
+    int8_t oct;                        /* on the scale, from the chord's degree: octaves from the root ... */
+    uint8_t step;                      /* ... and steps above */
+} lp_ev_t;
+typedef struct {
+    int8_t par[LP_NPAR];
+    uint8_t n, rsv[3];
+    lp_ev_t ev[LP_EV];
+} lp_t;
+
+/* commands (main loop -> render) */
+void en_lp_load(const lp_t *src);                 /* six loops into play (src stays put), or 0: a piece, no loops */
+void en_lp_set(int l, int p, int v);              /* loop l, or LP_LIVE */
+void en_lp_sel(int l);                            /* what the keys play and REC records: a loop, or LP_LIVE */
+void en_lp_rec(int on);                           /* record over the selected loop (starts playing) */
+void en_lp_clear(int l);
+void en_lp_grow(int l);                           /* the loop filled by AMB-1's own hand (Density) */
+void en_lp_undo(void);                            /* the last take, clear or grow back; again: redone */
+void en_note(int note, int vel);                  /* the keys: vel 0 lets go */
+int en_lp_get(lp_t *dst);                         /* the notes copied out (the settings are the UI's); 0: not now */
+
+/* state for the screen */
+extern volatile uint8_t en_lp_on, en_lp_recording, en_lp_active;   /* active: voices sounding */
+extern volatile uint8_t en_lp_full;               /* counts notes that found no room */
+extern volatile uint32_t en_lp_edits;             /* moves when a loop's notes do */
+extern volatile uint16_t en_lp_pos[LP_N];         /* ticks */
+extern volatile float en_lp_glow[LP_N];
+extern volatile int8_t en_lp_undo_l;              /* the loop an undo would touch, -1 none */
+const lp_t *en_lp(int l);                         /* to draw from */
