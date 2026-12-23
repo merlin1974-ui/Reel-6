@@ -1,6 +1,6 @@
 # REEL-6 licensing
 
-REEL-6 is a modified AMB-1, under the same licence (MPL-2.0). Added: `app/dsp/loops.h`, `app/dsp/loops.inc`,
+REEL-6 is a modified AMB-1, under the same licence (MPL-2.0). Added: `app/dsp/loops.h`, `app/dsp/loops.inc`, `app/dsp/sounds.inc`,
 `tests/host/loops_test.c`, two test scenarios and `docs/CUSTOM.md`; changed: the app's other files. AMB-1's text follows.
 
 # AMB-1 licensing

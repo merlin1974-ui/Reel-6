@@ -15,11 +15,11 @@
 #include "fastmath.h"
 
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_ENV, V_LFO, NVIEWS };   /* V_ENV, V_LFO: custom pieces only */
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_ENV, V_LFO, V_OSC, V_MIX, V_FILT, NVIEWS };   /* from V_ENV: custom pieces only */
 static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "", ""};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_ENV, B_LFO};
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_ENV, B_LFO, B_ARP, B_ARP, B_ARP};
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
-enum { K_LP = 40, K_LEDS = 100, K_CPU, K_NONE };   /* K_LP + LP_*: the selected loop's setting (loops.h) */
+enum { K_LP = 40, K_US = 70, K_LEDS = 100, K_CPU, K_NONE };   /* K_LP + LP_*: the selected loop's setting, K_US + US_*: its User sound's (loops.h) */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
@@ -43,7 +43,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"", "", "", ""},
 };
 /* a custom piece: the layers' buttons open the selected loop's pages (ENV and LFO two each: again for the envelope, the LFO), and one with AMB-1's own four layers */
-static const char *const VIEW_NAME_C[NVIEWS] = {"Garden", "Loop", "Tone", "Take", "Layers", "Space", "Setup", "Envelope", "LFO"};
+static const char *const VIEW_NAME_C[NVIEWS] = {"Garden", "Loop", "Tone", "Take", "Layers", "Space", "Setup", "Envelope", "LFO", "Osc", "Mix", "Filter"};
 static const uint8_t VIEW_KNOB_C[NVIEWS][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {K_LP + LP_LEVEL, K_LP + LP_SOUND, K_LP + LP_LEN, K_LP + LP_OCT},
@@ -54,6 +54,9 @@ static const uint8_t VIEW_KNOB_C[NVIEWS][4] = {
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {K_LP + LP_ATT, K_LP + LP_DEC, K_LP + LP_SUS, K_LP + LP_REL},
     {K_LP + LP_LRATE, K_LP + LP_LDEPTH, K_LP + LP_LSHAPE, K_LP + LP_LDEST},
+    {K_US + US_W1, K_US + US_W2, K_US + US_TUNE, K_US + US_DETUNE},
+    {K_US + US_BAL, K_US + US_FM, K_US + US_NOISE, K_US + US_DRIVE},
+    {K_US + US_CUT, K_US + US_RESO, K_US + US_SWEEP, K_US + US_TIME},
 };
 static const char *const KNOB_LABEL_C[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -65,11 +68,15 @@ static const char *const KNOB_LABEL_C[NVIEWS][4] = {
     {"Root", "Tune", "MIDI out", "Lights"},
     {"Attack", "Decay", "Sustain", "Release"},
     {"Rate", "Depth", "Shape", "Target"},
+    {"Wave 1", "Wave 2", "Tune 2", "Detune"},
+    {"Balance", "FM", "Noise", "Drive"},
+    {"Cutoff", "Reso", "Sweep", "Time"},
 };
-/* the pages in SELECT's order */
-static const uint8_t VIEW_ORDER_C[NVIEWS] = {V_GARDEN, V_PAD, V_ENV, V_BELLS, V_BASS, V_LFO, V_PULSE, V_SPACE, V_SETUP};
-static int nviews(void) { return is_custom() ? NVIEWS : V_ENV; }
-static int view_at(int i) { return is_custom() ? VIEW_ORDER_C[i] : i; }
+/* the pages in SELECT's order; the User sound's three only where the loop has one (user_now, below) */
+static const uint8_t VIEW_ORDER_C[NVIEWS] = {V_GARDEN, V_PAD, V_ENV, V_BELLS, V_OSC, V_MIX, V_FILT, V_BASS, V_LFO, V_PULSE, V_SPACE, V_SETUP};
+static user_t *user_now(void);
+static int nviews(void) { return !is_custom() ? V_ENV : user_now() ? NVIEWS : NVIEWS - 3; }
+static int view_at(int i) { return !is_custom() ? i : VIEW_ORDER_C[i > 3 && !user_now() ? i + 3 : i]; }
 static int view_place(int v)
 {
     int i;
@@ -206,6 +213,31 @@ static const char *mode_name(void)
 }
 
 /* ------------------------------------------------------------ values --- */
+static user_t *user_now(void)                    /* the selected loop's User sound; 0: it has another */
+{
+    int k = is_custom() ? cust_now()->lp[ui.loop].par[LP_SOUND] : 0;
+    return k >= IN_USER1 && k < IN_N ? &users.u[k - IN_USER1] : 0;
+}
+/* the sounds in the knob's order, by kind */
+static const uint8_t SOUND_ORDER[IN_N] = {IN_RHODES, IN_PIANO, IN_ORGAN, IN_VOICES, IN_STRINGS, IN_FLUTE, IN_PLUCK, IN_KALIMBA,
+                                          IN_BELL, IN_BOWL, IN_BASS, IN_THUMP, IN_HATS, IN_CHIMES, IN_BIRDS, IN_WIND, IN_WATER,
+                                          IN_USER1, IN_USER1 + 1, IN_USER1 + 2, IN_USER1 + 3, IN_USER1 + 4, IN_USER1 + 5,
+                                          IN_USER1 + 6, IN_USER1 + 7};
+static int sound_place(int k)
+{
+    int i;
+    for (i = 0; i < IN_N - 1 && SOUND_ORDER[i] != k; i++)
+        ;
+    return i;
+}
+static const char *sound_kind(int k)
+{
+    int i = sound_place(k);
+    return i < 4 ? "KEYS" : i < 6 ? "ORCHESTRA" : i < 10 ? "STRUCK" : i < 13 ? "LOW & DRUMS" : i < 17 ? "NATURE" : "YOURS";
+}
+static const int8_t *sound_env(int k) { return k >= IN_USER1 ? users.u[k - IN_USER1].env : EN_INST_ENV[k]; }
+
+static int is_us(int k) { return k >= K_US && k < K_US + US_NPAR; }
 static int is_lp(int k) { return k >= K_LP && k < K_LP + LP_NPAR; }
 static int knob_get(int k)
 {
@@ -213,6 +245,8 @@ static int knob_get(int k)
         return proj.par[k];
     if (k == K_LP + LP_SPEED)
         return cust_now()->lp[ui.loop].speed;
+    if (is_us(k))
+        return user_now() ? user_now()->par[k - K_US] : 0;
     if (is_lp(k))
         return cust_now()->lp[ui.loop].par[k - K_LP];
     if (k == K_LEDS)
@@ -229,6 +263,9 @@ static void knob_range(int k, int *lo, int *hi)
     } else if (k == K_LP + LP_SPEED) {
         *lo = LP_SPEED_MIN;
         *hi = LP_SPEED_MAX;
+    } else if (is_us(k)) {
+        *lo = EN_US_INFO[k - K_US].lo;
+        *hi = EN_US_INFO[k - K_US].hi;
     } else if (is_lp(k)) {
         *lo = EN_LP_INFO[k - K_LP].lo;
         *hi = EN_LP_INFO[k - K_LP].hi;
@@ -248,6 +285,8 @@ static void knob_text(int k, char *b)
     int v = knob_get(k);
     if (k < P_NPARAMS) {
         en_param_text(k, v, b);
+    } else if (is_us(k)) {
+        en_us_text(k - K_US, v, b);
     } else if (is_lp(k)) {
         en_lp_text(k - K_LP, v, b);
     } else if (k == K_LEDS) {                    /* On: the keys, and the unlit buttons glow; Keys: no glow */
@@ -277,6 +316,11 @@ static void knob_set(int k, int v)
     if (k < P_NPARAMS) {
         proj.par[k] = (int16_t)v;
         en_set(k, v);
+    } else if (is_us(k)) {                       /* (the engine reads it where it is) */
+        if (!user_now())
+            return;
+        user_now()->par[k - K_US] = (int8_t)v;
+        users_dirty = 1;
     } else if (is_lp(k)) {
         if (k == K_LP + LP_SPEED)
             cust_now()->lp[ui.loop].speed = (uint16_t)v;
@@ -286,9 +330,15 @@ static void knob_set(int k, int v)
         en_lp_set(ui.loop, k - K_LP, v);
         if (k == K_LP + LP_SOUND)                /* another instrument comes with its own envelope */
             for (lo = 0; lo < 4; lo++) {
-                cust_now()->lp[ui.loop].par[LP_ATT + lo] = EN_INST_ENV[v][lo];
-                en_lp_set(ui.loop, LP_ATT + lo, EN_INST_ENV[v][lo]);
+                cust_now()->lp[ui.loop].par[LP_ATT + lo] = sound_env(v)[lo];
+                en_lp_set(ui.loop, LP_ATT + lo, sound_env(v)[lo]);
             }
+        if (k == K_LP + LP_SOUND)
+            say(sound_kind(v), EN_INST_NAME[v]);
+        if (k >= K_LP + LP_ATT && k <= K_LP + LP_REL && user_now()) {     /* a User sound remembers its envelope */
+            user_now()->env[k - K_LP - LP_ATT] = (int8_t)v;
+            users_dirty = 1;
+        }
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
     }
@@ -335,7 +385,10 @@ static void turn(int role, int k, int32_t e, int fine)     /* fine (HOME held): 
     if (!e || k == K_NONE || k == K_CPU)
         return;
     knob_range(k, &lo, &hi);
-    if (fine)
+    if (k == K_LP + LP_SOUND) {
+        lo = sound_place(knob_get(k)) + e;
+        knob_set(k, SOUND_ORDER[lo < 0 ? 0 : lo >= IN_N ? IN_N - 1 : lo]);
+    } else if (fine)
         knob_set(k, knob_get(k) + e);
     else if (k == K_LP + LP_SPEED)
         knob_set(k, speed_step(knob_get(k), accel(role, e, 100)));
@@ -475,7 +528,7 @@ static void set_piece(int i)                    /* the piece playing kept as it 
     project_piece(i);
     project_apply();
     if (ui.view >= V_ENV && !is_custom())        /* (pages only custom pieces have) */
-        ui.view = ui.view == V_ENV ? V_PAD : V_BASS;
+        ui.view = ui.view == V_ENV ? V_PAD : ui.view == V_LFO ? V_BASS : V_BELLS;
     en_seed(plat_ms());
     en_regrow();
     say_as("PIECE", piece_name(proj.piece), 0);
@@ -554,6 +607,14 @@ static void button(int b)
     int v;
     for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
         if (VIEW_BTN[v] == b) {
+            if (is_custom() && b == B_ARP && ui.view >= V_OSC) {     /* Osc, Mix, Filter, and round to Tone */
+                v = ui.view == V_FILT ? V_BELLS : ui.view + 1;
+            } else if (is_custom() && v == V_BELLS && ui.view == V_BELLS) {
+                if (user_now())
+                    v = V_OSC;
+                else
+                    warn("SOUND DESIGN", "USER 1-8");
+            }
             if (is_custom() && v == ui.view && (v == V_PAD || v == V_BASS))
                 v = v == V_PAD ? V_ENV : V_LFO;  /* again: the button's other page */
             set_view(v);
@@ -660,6 +721,8 @@ static void input(void)
     keys = touch_keys();
     loops_sync();
     live_sound();
+    if (ui.view >= V_OSC && !user_now())         /* another loop, without a User sound */
+        set_view(V_BELLS);
     ch = btn ^ ui.btn;
     ui.btn = btn;
     for (i = 0; i < NB; i++) {
@@ -1151,7 +1214,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         switch (b) {
         case B_HOME: L("HOLD, AND PRESS EDIT: KEYS"); L("OCT-: UNDO  OCT+: GROW"); L("SAVE: CLEAR  REC: FREEZE"); L("SELECT: TEMPO  ALGO: MODE"); return n;
         case B_ENV: L("THE LOOP: LEVEL, SOUND,"); L("BEATS, OCTAVE"); L("AGAIN: ITS ENVELOPE"); return n;
-        case B_ARP: L("THE LOOP'S TONE"); L("TONE, SPEED, PAN, SPACE"); L("HOLD HOME AND TURN:"); L(" THE FINEST STEPS"); return n;
+        case B_ARP: L("THE LOOP'S TONE"); L("TONE, SPEED, PAN, SPACE"); L("HOME + KNOB: FINE STEPS"); L("AGAIN: USER SOUND DESIGN"); return n;
         case B_LFO: L("THE LOOP'S TAKE"); L("EVOLVE, NOTES, SNAP,"); L("DENSITY"); L("AGAIN: ITS LFO"); return n;
         case B_SEQ: L("AMB-1'S OWN LAYERS"); L("PAD, BELLS, BASS, PULSE"); return n;
         case B_REC: L("RECORDS THE KEYS"); L(" INTO THE LOOP"); L("AGAIN: DONE"); return n;
@@ -1203,7 +1266,7 @@ static uint32_t loops_sig(uint32_t h)
         const lp_t *o = en_lp(l);
         int len = o->par[LP_LEN] * LP_TPQ;
         h = hash(h, (uint32_t)(len ? en_lp_pos[l] * TAPE_W / len : 0) | (uint32_t)q16(en_lp_glow[l]) << 8 |
-                        (uint32_t)o->par[LP_SOUND] << 13 | (uint32_t)o->par[LP_LEN] << 17 | (uint32_t)o->n << 24);
+                        (uint32_t)(o->par[LP_SOUND] * 7 ^ o->par[LP_LEN]) << 13 | (uint32_t)o->n << 24);
     }
     return hash(hash(h, en_lp_edits), ui.loop | (uint32_t)en_lp_recording << 4 | (uint32_t)keys_play() << 5);
 }
@@ -1247,6 +1310,45 @@ static int32_t lfo_x(void)
     return (int32_t)(((float)(en_lfo_cyc[ui.loop] % w) + en_lfo_ph[ui.loop]) * (float)LFO_W / (float)w);
 }
 
+/* the User sound's pages: its waves (Osc, Mix), its filter's curve and, faint, where Sweep starts (Filter) */
+static void draw_user(void)
+{
+    const user_t *u = user_now();
+    char t[4] = "1";
+    int32_t x, last = 0, last2 = 0;
+    if (!u)
+        return;
+    t[0] = (char)('1' + ui.loop);
+    x = cv_text(8, 2, &FONT_B, t, K_ACC);
+    x = cv_text(x + 6, 2, &FONT_B, EN_INST_NAME[cust_now()->lp[ui.loop].par[LP_SOUND]], K_TEXT);
+    cv_text(x + 10, 4, &FONT_XS, ui.view == V_FILT ? "low-pass" : "waveform", K_DIM);
+    if (ui.view != V_FILT)
+        cv_rect(12, 82, LFO_W, 1, K_LINE);
+    for (x = 0; x < LFO_W; x++) {
+        int32_t y, a, b;
+        if (ui.view == V_FILT) {                 /* 30 Hz..17 kHz, +18..-30 dB */
+            const float hz = 30.0f * fm_exp2f((float)x * (9.2f / (float)LFO_W));
+            if (u->par[US_SWEEP]) {
+                y = 60 - (int32_t)(fm_clampf(fm_log2f(en_user_filter(u, hz, 1)) * 6.0f, -30.0f, 18.0f) * 2.0f);
+                a = !x || y < last2 ? y : last2;
+                b = !x || y > last2 ? y : last2;
+                cv_rect(12 + x, a, 1, b - a + 1, K_BELL_T);
+                last2 = y;
+            }
+            y = 60 - (int32_t)(fm_clampf(fm_log2f(en_user_filter(u, hz, 0)) * 6.0f, -30.0f, 18.0f) * 2.0f);
+        } else {
+            const float ns = (float)(u->par[US_NOISE] * u->par[US_NOISE]) * 1e-4f;
+            float w = en_user_shape(u, (float)x * (3.0f / (float)LFO_W)) +
+                      ns * (en_lfo(LS_RANDOM, (uint32_t)x, 0.0f));
+            y = 82 - (int32_t)(fm_clampf(w * 0.55f, -1.0f, 1.0f) * 48.0f);
+        }
+        a = !x || y < last ? y : last;
+        b = !x || y > last ? y : last;
+        cv_rect(12 + x, a - 1, 1, b - a + 3, K_ACC);
+        last = y;
+    }
+}
+
 static uint32_t page_sig(uint32_t h)             /* what the Envelope and the LFO page show */
 {
     const int8_t *q = &cust_now()->lp[ui.loop].par[ui.view == V_ENV ? LP_ATT : LP_LRATE];
@@ -1254,6 +1356,11 @@ static uint32_t page_sig(uint32_t h)             /* what the Envelope and the LF
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)q[i]);
     h = hash(h, ui.loop | (uint32_t)cust_now()->lp[ui.loop].par[LP_SOUND] << 4 | (uint32_t)ui.view << 8);
+    if (ui.view >= V_OSC) {
+        for (i = 0; user_now() && i < US_NPAR; i++)
+            h = hash(h, (uint32_t)user_now()->par[i]);
+        return h;
+    }
     if (ui.view == V_LFO)
         return hash(h, (uint32_t)lfo_x() | (en_lfo_cyc[ui.loop] / (uint32_t)lfo_turns()) << 8);
     return hash(h, plat_ms() < ui.touch_until ? (uint32_t)ui.touched : 9u);
@@ -1290,7 +1397,9 @@ static void draw_lfo(void)
 
 static void draw_loops(void)
 {
-    static const uint16_t C[IN_N] = {K_PAD, K_PAD, K_BELL, K_BASS, K_PAD, K_BELL, K_BELL, K_PULSE, K_PULSE};
+    static const uint16_t C[IN_N] = {K_PAD, K_PAD, K_BELL, K_BASS, K_PAD, K_BELL, K_BELL, K_PULSE, K_PULSE,
+                                      K_BELL, K_BELL, K_PAD, K_PAD, K_BELL, K_BELL, K_FROST, K_FROST,
+                                      K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC};
     char t[16];
     int l, i;
     int32_t x;
@@ -1394,6 +1503,8 @@ static void draw_main(void)
             draw_env();
         else if (ui.view == V_LFO)
             draw_lfo();
+        else if (ui.view >= V_OSC)
+            draw_user();
         else
             draw_loops();
         cv_blit(0, MAIN_Y);
@@ -1454,6 +1565,7 @@ static void draw_knobs(void)
                 cv_round(cx - w0 / 2 + j * (pw + gap), 33, pw, 8, 2, j == v - lo ? fill : K_LINE);
         } else if (k != K_CPU) {
             arc(cx, 37, 12, k == K_LP + LP_SPEED ? fm_log2f((float)v / (float)lo) / fm_log2f((float)hi / (float)lo)
+                          : k == K_LP + LP_SOUND ? (float)sound_place(v) / (float)(IN_N - 1)
                                                  : hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
         }
         knob_text(k, t);
@@ -1837,6 +1949,7 @@ static void speak_dump(void)
                                           {"NOT SAVED", "FLASH ERROR"}};
     project_t keep = proj;
     cust_t keep_c = *cust_now();
+    users_t keep_u = users;
     uint8_t keep_view = ui.view, keep_help = ui.help, keep_dirty = ui.dirty, keep_play = sp_tp.playing;
     uint8_t keep_ext = en_ext, keep_frozen = en_frozen, keep_rest = en_pulse_rest;
     int v, i, x, lo, hi;
@@ -1853,6 +1966,8 @@ static void speak_dump(void)
                     proj.par[k] = (int16_t)x;
                 else if (k == K_LP + LP_SPEED)
                     cust_now()->lp[ui.loop].speed = (uint16_t)x;
+                else if (is_us(k))
+                    user_now()->par[k - K_US] = (int8_t)x;
                 else if (is_lp(k))
                     cust_now()->lp[ui.loop].par[k - K_LP] = (int8_t)x;
                 else
@@ -1863,6 +1978,7 @@ static void speak_dump(void)
             }
             proj = keep;
             *cust_now() = keep_c;
+            users = keep_u;
         }
     }
     for (x = 0; x < 8; x++) {                         /* WHERE: growing, resting, unsaved, a clock, frozen, custom */

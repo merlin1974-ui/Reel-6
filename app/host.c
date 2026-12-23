@@ -53,6 +53,10 @@ int app_expect(const char *what, int *got)
         g = en_lp_active;
     } else if (!strncmp(what, "takenotes", 9)) { /* takenotesN: the notes in custom loop N (0..5), as the project has them */
         g = cust_now()->lp[atoi(what + 9) % LP_N].n;
+    } else if (!strncmp(what, "us", 2) && strchr(what, '.')) {   /* usN.P: User sound N's (0..7) setting P; 12..15 its envelope */
+        const user_t *u = &users.u[atoi(what + 2) % NUSER];
+        int q = atoi(strchr(what, '.') + 1) % 16;
+        g = q < US_NPAR ? u->par[q] : u->env[q - US_NPAR];
     } else if (!strncmp(what, "lp", 2) && strchr(what, '.')) {   /* lpL.P: loop L's setting P (loops.h LP_*) */
         const lp_t *o = &cust_now()->lp[atoi(what + 2) % LP_N];
         int q = atoi(strchr(what, '.') + 1) % LP_NPAR;
@@ -93,6 +97,7 @@ void app_host_reboot(void)
     memset(&proj, 0, sizeof proj);
     memset(cust, 0, sizeof cust);
     cust_dirty = 0;
+    memset(&users, 0, sizeof users);
 }
 
 void app_speak_dump(void) { speak_dump(); }

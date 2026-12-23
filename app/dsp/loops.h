@@ -18,7 +18,22 @@
 #define LP_LEN_MAX 64                  /* quarter notes */
 
 /* instruments */
-enum { IN_RHODES, IN_VOICES, IN_BELL, IN_BASS, IN_ORGAN, IN_PIANO, IN_PLUCK, IN_THUMP, IN_HATS, IN_N };
+enum { IN_RHODES, IN_VOICES, IN_BELL, IN_BASS, IN_ORGAN, IN_PIANO, IN_PLUCK, IN_THUMP, IN_HATS,
+       IN_KALIMBA, IN_BOWL, IN_FLUTE, IN_STRINGS, IN_CHIMES, IN_BIRDS, IN_WIND, IN_WATER,
+       IN_USER1, IN_N = IN_USER1 + 8 };   /* (numbers are saved: new ones at the end) */
+
+/* a User sound: two oscillators, noise and a filter, and the envelope it comes with */
+#define NUSER 8
+enum { UW_SINE, UW_TRI, UW_SAW, UW_SQUARE, UW_PULSE, UW_N };
+enum {
+    US_W1, US_W2, US_TUNE, US_DETUNE,             /* Osc page */
+    US_BAL, US_FM, US_NOISE, US_DRIVE,            /* Mix page */
+    US_CUT, US_RESO, US_SWEEP, US_TIME,           /* Filter page */
+    US_NPAR
+};
+typedef struct {
+    int8_t par[US_NPAR], env[4];
+} user_t;
 extern const char *const EN_INST_NAME[IN_N];
 
 /* an LFO's shapes, and what it moves */
@@ -41,6 +56,11 @@ typedef struct {
     int8_t lo, hi;
 } lp_info_t;
 extern const lp_info_t EN_LP_INFO[LP_NPAR];
+extern const lp_info_t EN_US_INFO[US_NPAR];
+void en_us_text(int p, int v, char *buf);
+void en_users(const user_t *u);                   /* the eight, where the UI keeps them; it may change them as they play */
+float en_user_shape(const user_t *u, float t);    /* to draw: the waves, t cycles in; the filter's gain at hz */
+float en_user_filter(const user_t *u, float hz, int swept);
 extern const int8_t EN_INST_ENV[IN_N][4];         /* each instrument's own attack, decay, sustain, release */
 void en_lp_text(int p, int v, char *buf);         /* the value as the screen shows it (10 bytes) */
 

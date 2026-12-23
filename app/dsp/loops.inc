@@ -2,14 +2,20 @@
 /* The player's loops and the keys (loops.h). Part of amb.c's unit, before its mix; it has a random generator of its
  * own, so the eight pieces play exactly as they did. */
 
-const char *const EN_INST_NAME[IN_N] = {"Rhodes", "Voices", "Bell", "Bass", "Organ", "Piano", "Pluck", "Thump", "Hats"};
+const char *const EN_INST_NAME[IN_N] = {"Rhodes", "Voices", "Bell", "Bass", "Organ", "Piano", "Pluck", "Thump", "Hats",
+                                       "Kalimba", "Bowl", "Flute", "Strings", "Chimes", "Birds", "Wind", "Water",
+                                       "User 1", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8"};
 const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX}, {-3, 3}, {0, 100}, {0, 4},
                                        {-50, 50}, {0, 100}, {0, 100}, {0, 1}, {0, 3}, {0, 100},
                                        {0, 100}, {0, 100}, {0, 100}, {0, 100},
                                        {0, 100}, {0, 100}, {0, LS_N - 1}, {0, LD_N - 1}};
 /* attack, decay, sustain, release as each instrument comes; Decay and Sustain make it a struck or a held one */
 const int8_t EN_INST_ENV[IN_N][4] = {{57, 73, 80, 63}, {67, 73, 90, 66}, {5, 77, 0, 79}, {27, 67, 85, 49}, {21, 50, 100, 36},
-                                     {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27}};
+                                     {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27},
+                                     {0, 70, 0, 60}, {30, 95, 0, 95}, {44, 60, 90, 45}, {65, 70, 90, 65},
+                                     {0, 60, 100, 82}, {0, 60, 100, 55}, {76, 60, 100, 78}, {40, 60, 100, 66}};   /* (a User sound's: its own) */
+const lp_info_t EN_US_INFO[US_NPAR] = {{0, UW_N - 1}, {0, UW_N - 1}, {-24, 24}, {0, 100}, {0, 100}, {0, 100},
+                                       {0, 100}, {0, 100}, {0, 100}, {0, 100}, {-50, 50}, {0, 100}};
 static const uint16_t SNAP_T[4] = {1, LP_TPQ / 4, LP_TPQ / 2, LP_TPQ};
 
 /* an envelope time: a knob's 0..100 over a wide range, even to the ear. 2 ms..10 s, 20 ms..20 s, 10 ms..20 s */
@@ -97,6 +103,20 @@ void en_lp_text(int p, int v, char *b)
     *itoa_s(v, b) = 0;
 }
 
+void en_us_text(int p, int v, char *b)
+{
+    static const char *const W[UW_N] = {"Sine", "Tri", "Saw", "Square", "Pulse"};
+    if (p == US_W1 || p == US_W2) {
+        const char *s = W[(unsigned)v < UW_N ? v : 0];
+        while ((*b++ = *s++))
+            ;
+        return;
+    }
+    if ((p == US_TUNE || p == US_SWEEP) && v > 0)
+        *b++ = '+';
+    *itoa_s(v, b) = 0;
+}
+
 /* ---- state */
 volatile uint8_t en_lp_on, en_lp_recording, en_lp_active, en_lp_full;
 volatile uint32_t en_lp_edits;
@@ -181,6 +201,7 @@ static int ev_note(const lp_ev_t *e, int follow, int var)
 typedef struct {
     float p0, p1, inc, minc, e, arate, dec, sus, rel, idx, idec, ic[4], c1[4], c2[4], amp, ll, lr, m[4];
     float gl, gr, gs, f1, f2;                   /* with an LFO: the gains as they stand (gl < 0: not yet), its low-pass */
+    int32_t t1, t2;                             /* the nature sounds' own clocks */
     int32_t left;                               /* a loop's note: ticks to go */
     uint8_t on, inst, src, key, live, note, sung, stage;    /* stage: 0 attack, 1 decay and sustain, 2 let go */
 } vox_t;
@@ -189,6 +210,8 @@ static float lp_dcl, lp_dcr;                    /* what a stolen voice leaves be
 
 static const int8_t *vpar(int src) { return src < LP_N ? lp[src].par : live_par; }
 static uint32_t vchan(int src) { return src < LP_N ? 10u + (uint32_t)src : 3u; }   /* MIDI out: loops 11..16, keys 4 */
+
+#include "sounds.inc"
 
 static void vox_off(vox_t *v)                   /* let go */
 {
@@ -203,7 +226,6 @@ static void vox_off(vox_t *v)                   /* let go */
     v->stage = 2;
 }
 
-static float secs_dec(float s) { return fm_expf(-6.9f / (s * EN_SR)); }
 
 static void vox_on(int src, int n, int vel, int live, int32_t left)
 {
@@ -290,7 +312,10 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
         for (i = 0; i < 4; i++)
             v->m[i] = 0.0f;
         break;
-    default: break;
+    default:
+        if (v->inst > IN_HATS)
+            snd_start(v, f, tone, fv);
+        break;
     }
     v->arate = 1.0f / (env_secs(LP_ATT, p[LP_ATT]) * EN_SR);
     v->dec = secs_dec(env_secs(LP_DEC, p[LP_DEC]) * track);
@@ -305,14 +330,19 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
     midi(0x90u | vchan(src), v->note, (uint32_t)vel);
 }
 
-static float vbuf[BLK];
-static const float IN_GAIN[IN_N] = {0.42f, 0.45f, 0.5f, 0.42f, 0.26f, 0.5f, 0.42f, 1.0f, 0.3f};
+static const float IN_GAIN[IN_N] = {0.42f, 0.45f, 0.5f, 0.42f, 0.26f, 0.5f, 0.42f, 1.0f, 0.3f,
+                                    0.5f, 0.36f, 0.4f, 0.36f, 0.34f, 0.6f, 0.9f, 0.7f,
+                                    0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f};
 
 static void vox_osc(vox_t *v, uint32_t n, float tone)     /* the instrument alone, into vbuf */
 {
     float p0 = v->p0, p1 = v->p1, idx = v->idx;
     const float inc = v->inc, idec = v->idec;
     uint32_t j;
+    if (v->inst > IN_HATS) {
+        snd_osc(v, n, tone);
+        return;
+    }
     switch (v->inst) {
     case IN_RHODES: {                           /* AMB-1's pad: the overtones bloom as it swells */
         const float ix = 0.03f + 0.22f * tone * (0.35f + 0.65f * v->e);
@@ -429,7 +459,7 @@ static void vox_osc(vox_t *v, uint32_t n, float tone)     /* the instrument alon
     }
     v->p0 = p0;
     v->p1 = p1;
-    v->idx = idx;
+    v->idx = fm_flush(idx);
 }
 
 /* the loops' LFOs: one a loop, always turning */
@@ -460,7 +490,9 @@ static void vox_part(vox_t *v, uint32_t o, uint32_t n, int depth, float y)
         const float f = fm_exp2f(d * d * y), inc = v->inc, minc = v->minc;
         v->inc *= f;
         v->minc *= f;
+        v_bend = f;
         vox_osc(v, n, (float)p[LP_TONE] * 0.01f);
+        v_bend = 1.0f;
         v->inc = v->inst == IN_THUMP ? v->inc / f : inc;
         v->minc = minc;
     } else {
@@ -537,7 +569,10 @@ static void lp_render(uint32_t n)
             continue;
         act++;
         depth = v->src < LP_N ? lp[v->src].par[LP_LDEPTH] : 0;
-        if (!depth) {
+        if (!depth && v->inst >= IN_USER1) {     /* its filter's sweep, in steps as fine */
+            for (j = 0; j < n; j += LFO_SEG)
+                vox_part(v, j, n - j < LFO_SEG ? n - j : LFO_SEG, 0, 0.0f);
+        } else if (!depth) {
             vox_part(v, 0, n, 0, 0.0f);
         } else {
             const int l = v->src;
@@ -772,10 +807,11 @@ static void key_note(int n, int vel)
 static void lp_grow(int l)
 {
     lp_t *o = &lp[l];
-    const int held = o->par[LP_SOUND] <= IN_BASS && o->par[LP_SOUND] != IN_BELL, drum = o->par[LP_SOUND] >= IN_THUMP,
+    const int snd = o->par[LP_SOUND], held = o->par[LP_SUS] > 0, drum = snd == IN_THUMP || snd == IN_HATS,
+              nature = snd >= IN_CHIMES && snd <= IN_WATER,       /* few, and long */
               grid = drum ? LP_TPQ / 2 : LP_TPQ, slots = o->par[LP_LEN] * LP_TPQ / grid,
               home = (fdiv(60 - par[P_ROOT], 12)) * nsteps;
-    int want = 1 + (o->par[LP_DENS] * slots + 100) / (held ? 400 : 200), i, j, k;
+    int want = 1 + (o->par[LP_DENS] * slots + 100) / (nature ? 1000 : held ? 400 : 200), i, j, k;
     lp_keep_undo(l);
     o->n = 0;
     if (want > LP_EV / 2)
@@ -790,7 +826,7 @@ static void lp_grow(int l)
         off = lrand() < 0.72f ? 2 * lrandi(chord_nt) + (lrand() < 0.25f ? nsteps : 0) : 1 + 2 * lrandi(3);
         if (drum)
             off = 0;
-        k = held ? 2 + lrandi(5) : 1;                /* quarter notes */
+        k = nature ? 6 + lrandi(8) : held ? 2 + lrandi(5) : 1;                /* quarter notes */
         e->t = (uint16_t)t;
         e->len = (uint16_t)(k * LP_TPQ > o->par[LP_LEN] * LP_TPQ ? o->par[LP_LEN] * LP_TPQ : k * LP_TPQ);
         if (drum)

@@ -30,11 +30,13 @@ length in beats, so the loops drift against each other.
 | ENV: Loop | Level, Sound, Beats (1 to 64), Octave |
 | ENV again: Envelope | Attack, Decay, Sustain, Release, with the shape drawn |
 | ARP: Tone | Tone, Speed, Pan, Space |
+| ARP again: Osc, Mix, Filter | The User sound, where the loop has one |
 | LFO: Take | Evolve, Notes, Snap, Density |
 | LFO again: LFO | Rate, Depth, Shape, Target, with the wave drawn |
 | SEQ: Layers | AMB-1's own Pad, Bells, Bass and Pulse, under your loops. They start at 0 |
 
-- **Sound:** Rhodes, Voices, Bell, Bass, Organ, Piano, Pluck, Thump, Hats. A loop holds notes, not audio, so you can change
+- **Sound:** keys (Rhodes, Piano, Organ, Voices), orchestra (Strings, Flute), struck (Pluck, Kalimba, Bell, Bowl), low and
+  drums (Bass, Thump, Hats), nature (Chimes, Birds, Wind, Water) and User 1 to 8. All are made as they play. A loop holds notes, not audio, so you can change
   its instrument after recording.
 - **Envelope:** each loop has its own. Attack goes from 2 ms to 10 s, Decay from 20 ms to 20 s, Release from 10 ms to 20 s.
   With Sustain at 0 a held note dies away. A change is heard from the next note. Choosing another Sound loads that
@@ -60,6 +62,31 @@ MIDI out: the keys on channel 4, the loops on channels 11 to 16.
 `.github/workflows/build.yml` compiles it on GitHub, runs the tests and puts an install page at
 `https://OWNER.github.io/REPOSITORY/install/`. The repository must be public (or on a paid plan), with
 Settings > Pages > Source set to "GitHub Actions". The firmware file is also in each run's REEL-6-firmware download.
+
+## The nature sounds
+
+They sound as long as the note is held, and never the same twice. The note and Tone shape them:
+
+| Sound | The note | Tone, low to high |
+|---|---|---|
+| Chimes | where the tubes lie; they are always notes of the scale | a tube now and then, to a stiff breeze |
+| Birds | how high they sing | slow calls, to quick chatter |
+| Wind | how high it blows | a rush, to a whistle |
+| Water | the size of the drops | drips, a stream, rain |
+
+## User sounds
+
+Eight sounds of your own, shared by all custom pieces and saved with SAVE. Choose User 1 to 8 with Sound, then press ARP
+again for each of three pages. Changes are heard at once, on notes already sounding too.
+
+| Page | Knobs |
+|---|---|
+| Osc | Wave 1, Wave 2 (Sine, Tri, Saw, Square, Pulse), Tune 2 (24 semitones each way), Detune (up to half a semitone) |
+| Mix | Balance (wave 1 to wave 2), FM (wave 2 bends wave 1), Noise, Drive |
+| Filter | Cutoff, Reso, Sweep (where the filter starts from, up or down), Time (how long it takes to settle) |
+
+- A User sound remembers the envelope you give it. Tone on the loop's own page opens or closes its filter for that loop.
+- User 8 starts as a bare sine, for building from nothing. Every loop using a User sound changes with it.
 
 ## Not done yet
 

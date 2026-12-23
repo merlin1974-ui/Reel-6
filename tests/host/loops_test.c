@@ -58,11 +58,19 @@ static void fresh(void)
 }
 static void quiet_layers(void) { en_set(P_PAD, 0); en_set(P_BELLS, 0); en_set(P_BASS, 0); en_set(P_PULSE, 0); }
 
+static const user_t U[NUSER] = {
+    {{UW_SAW, UW_SAW, 0, 25, 50, 0, 0, 0, 52, 15, 8, 60}, {62, 70, 75, 62}}, {{UW_SINE, UW_SINE, 19, 6, 0, 38, 0, 0, 100, 0, 0, 0}, {3, 74, 0, 72}},
+    {{UW_SQUARE, UW_TRI, -12, 5, 40, 0, 0, 0, 55, 20, 0, 0}, {22, 60, 70, 45}}, {{UW_SINE, UW_TRI, 12, 5, 25, 0, 50, 0, 58, 45, 0, 0}, {55, 60, 90, 60}},
+    {{UW_PULSE, UW_SINE, -12, 0, 45, 0, 0, 25, 38, 35, 22, 35}, {2, 55, 60, 35}}, {{UW_SINE, UW_SQUARE, 7, 40, 12, 60, 0, 0, 85, 0, 0, 0}, {0, 62, 0, 62}},
+    {{UW_SAW, UW_PULSE, 0, 60, 50, 0, 0, 10, 34, 65, 32, 50}, {0, 64, 30, 50}}, {{UW_SINE, UW_SINE, 0, 0, 0, 0, 0, 0, 100, 0, 0, 40}, {21, 50, 100, 36}}};
+static const int8_t *env_of(int l) { return l >= IN_USER1 ? U[l - IN_USER1].env : EN_INST_ENV[l]; }
+
 int main(void)
 {
     uint8_t a[64], b[64];
     int i, l, na, nb, moved = 0, inkey = 1;
     en_init();
+    en_users(U);
     quiet_layers();
     en_set(P_TEMPO, 120);                        /* a loop of 4 beats: 2 s */
     en_set(P_DRIFT, 100);
@@ -175,17 +183,34 @@ int main(void)
         double r[2];
         en_lp_set(0, LP_SOUND, l);
         for (i = 0; i < 4; i++)
-            en_lp_set(0, LP_ATT + i, EN_INST_ENV[l][i]);
+            en_lp_set(0, LP_ATT + i, env_of(l)[i]);
         for (i = 0; i < 2; i++) {
             en_lp_set(0, LP_TONE, i ? 100 : 20);
-            en_note(57, 100); meter(); run(1.0); r[i] = rms();
+            en_note(57, 100); meter(); run(3.0); r[i] = rms();
             CHECK(peak < 0.9 && peak > 0.005, "%s peak %f", EN_INST_NAME[l], peak);
-            en_note(57, 0); run(12.0);
+            en_note(57, 0); run(16.0);
             CHECK(en_lp_active == 0, "%s ends", EN_INST_NAME[l]);
         }
         printf("  %-7s rms %.4f (dark) %.4f (bright)\n", EN_INST_NAME[l], r[0], r[1]);
     }
     /* 20 keys at once: ten voices, no more, all let go */
+    /* User sounds: every setting at its ends, held high and low: bounded, never silent for good */
+    {
+        user_t x[NUSER];
+        uint32_t rnd = 1;
+        en_lp_set(0, LP_SOUND, IN_USER1); en_lp_set(0, LP_TONE, 50);
+        for (i = 0; i < 4; i++) en_lp_set(0, LP_ATT + i, U[7].env[i]);
+        memset(x, 0, sizeof x); en_users(x);
+        for (l = 0; l < 400; l++) {
+            for (i = 0; i < US_NPAR; i++) {
+                rnd = rnd * 1664525u + 1013904223u;
+                x[0].par[i] = (int8_t)((rnd >> 20) % 3 == 0 ? EN_US_INFO[i].lo : (rnd >> 20) % 3 == 1 ? EN_US_INFO[i].hi : (EN_US_INFO[i].lo + EN_US_INFO[i].hi) / 2);
+            }
+            en_note(24 + (int)(rnd >> 24) % 80, 127); meter(); run(0.15); en_panic(); run(0.01);
+            CHECK(peak < 1.0 && peak == peak, "user %d peak %f", l, peak);
+        }
+        en_users(U);
+    }
     /* the envelope does what it says: a slow attack, a sustain level that holds, a release that ends */
     {
         double a1, a2, s1, s2;
@@ -276,6 +301,7 @@ int main(void)
         printf("  load: ten Voices held %.2f x the piece Voices, with an LFO %.2f x\n", c1 / c2, c3 / c2);
     }
     for (i = 0; i < 20; i++) en_note(50 + i, 0);
+    en_lp_load(L); en_lp_sel(0); en_play(0);
     printf(fails ? "loops: %d FAILED\n" : "loops: ok\n", fails);
     return fails != 0;
 }

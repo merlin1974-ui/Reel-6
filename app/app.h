@@ -20,8 +20,8 @@
 
 /* the store: the project at 0xFC000 and the panel calibration at 0xDC000 (as AMB-1), and a pair of sectors for each
  * custom piece's loops. The magics are this firmware's own: AMB-1's saves are not taken for ours, nor ours for its */
-enum { OBJ_PROJ, OBJ_PANEL, OBJ_CUST0, OBJ_CUST1, OBJ_CUST2, OBJ_CUST3, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u}
+enum { OBJ_PROJ, OBJ_PANEL, OBJ_CUST0, OBJ_CUST1, OBJ_CUST2, OBJ_CUST3, OBJ_USER, OBJ_NOBJ };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u, 0xD2000u}
 #define PROJ_MAGIC 0x364C5252u           /* "RRL6" */
 #define PROJ_FORMAT 1u
 #define CUST_MAGIC 0x36504C52u           /* "RLP6" */
@@ -52,6 +52,13 @@ typedef struct {                         /* a custom piece's loops: an object of
     lp_t lp[LP_N];
 } cust_t;
 extern cust_t cust[NCUSTOM];
+typedef struct {                         /* the User sounds, one set for every custom piece: an object of the store */
+    uint32_t magic, format;
+    user_t u[NUSER];
+} users_t;
+#define USER_MAGIC 0x36535552u           /* "RUS6" */
+extern users_t users;
+extern uint8_t users_dirty;
 extern uint8_t cust_dirty;               /* bit c: custom piece c's loops changed since they were saved */
 static inline int is_custom(void) { return proj.piece >= EN_NPIECES; }
 static inline cust_t *cust_now(void) { return &cust[is_custom() ? proj.piece - EN_NPIECES : 0]; }

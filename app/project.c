@@ -8,6 +8,8 @@
 project_t proj;
 cust_t cust[NCUSTOM];
 uint8_t cust_dirty;
+users_t users;
+uint8_t users_dirty;
 
 const char *piece_name(int i)
 {
@@ -174,9 +176,40 @@ static int project_valid(void)
     return 1;
 }
 
+/* the User sounds at first: eight places to start from, the last a bare sine */
+static void users_load(void)
+{
+    static const user_t U[NUSER] = {
+        /* wave wave tun det  bal fm noi drv  cut res swp tim    envelope */
+        {{UW_SAW, UW_SAW, 0, 25, 50, 0, 0, 0, 52, 15, 8, 60}, {62, 70, 75, 62}},           /* a soft pad */
+        {{UW_SINE, UW_SINE, 19, 6, 0, 38, 0, 0, 100, 0, 0, 0}, {3, 74, 0, 72}},            /* glass */
+        {{UW_SQUARE, UW_TRI, -12, 5, 40, 0, 0, 0, 55, 20, 0, 0}, {22, 60, 70, 45}},        /* hollow wood */
+        {{UW_SINE, UW_TRI, 12, 5, 25, 0, 50, 0, 58, 45, 0, 0}, {55, 60, 90, 60}},          /* breath */
+        {{UW_PULSE, UW_SINE, -12, 0, 45, 0, 0, 25, 38, 35, 22, 35}, {2, 55, 60, 35}},      /* a plucked bass */
+        {{UW_SINE, UW_SQUARE, 7, 40, 12, 60, 0, 0, 85, 0, 0, 0}, {0, 62, 0, 62}},          /* metal */
+        {{UW_SAW, UW_PULSE, 0, 60, 50, 0, 0, 10, 34, 65, 32, 50}, {0, 64, 30, 50}},        /* a squelch */
+        {{UW_SINE, UW_SINE, 0, 0, 0, 0, 0, 0, 100, 0, 0, 40}, {21, 50, 100, 36}}};
+    int i, p, ok = plat_store_load(OBJ_USER, &users, sizeof users) == (int)sizeof users && users.magic == USER_MAGIC &&
+                   users.format == 1u;
+    for (i = 0; ok && i < NUSER; i++) {
+        for (p = 0; p < US_NPAR; p++)
+            ok &= users.u[i].par[p] >= EN_US_INFO[p].lo && users.u[i].par[p] <= EN_US_INFO[p].hi;
+        for (p = 0; p < 4; p++)
+            ok &= users.u[i].env[p] >= 0 && users.u[i].env[p] <= 100;
+    }
+    if (!ok) {
+        users.magic = USER_MAGIC;
+        users.format = 1u;
+        memcpy(users.u, U, sizeof U);
+    }
+    users_dirty = 0;
+    en_users(users.u);
+}
+
 int project_load(void)
 {
     int n, c;
+    users_load();
     for (c = 0; c < NCUSTOM; c++)
         cust_load(c);
     n = plat_store_load(OBJ_PROJ, &proj, sizeof proj);
@@ -197,6 +230,12 @@ int project_save(void)
             else
                 bad = -1;
         }
+    if (users_dirty) {
+        if (plat_store_save(OBJ_USER, &users, sizeof users) == 0)
+            users_dirty = 0;
+        else
+            bad = -1;
+    }
     return plat_store_save(OBJ_PROJ, &proj, sizeof proj) == 0 ? bad : -1;
 }
 

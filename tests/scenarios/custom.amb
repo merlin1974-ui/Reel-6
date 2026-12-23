@@ -259,3 +259,74 @@ reboot
 wait 300
 expect lp0.5 1003
 expect lp1.5 500
+# the sounds by kind: past the hats, nature; then the User sounds, ARP again their pages
+tap ENV
+tap ENV
+tap ENV
+expect view 1
+wait 1000
+turn K2 1
+expect lp0.1 9
+turn K2 6
+expect lp0.1 13
+expect lp0.14 100
+shot nature.png
+tap ARP
+tap ARP
+expect view 2
+turn SELECT 1
+expect view 3
+tap ENV
+wait 1000
+turn K2 4
+expect lp0.1 17
+expect lp0.12 62
+tap ARP
+tap ARP
+expect view 9
+wait 1500
+shot osc.png
+turn K1 1
+expect us0.0 3
+turn K3 7
+expect us0.2 7
+tap ARP
+expect view 10
+turn K2 3
+wait 1500
+shot mix.png
+tap ARP
+expect view 11
+wait 1500
+shot filt.png
+turn K1 -5
+expect us0.8 47
+tap ARP
+expect view 2
+turn SELECT 3
+expect view 11
+turn SELECT 1
+expect view 3
+# its envelope is the sound's own: another loop picking it gets it too
+tap ENV
+tap ENV
+expect view 7
+turn K1 -2
+expect us0.12 60
+# another loop without a User sound: its pages go
+turn SELECT 4
+expect view 11
+turn ALGO 1
+wait 50
+expect view 2
+# kept through a power-off
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 300
+expect us0.0 3
+expect us0.2 7
+expect us0.8 47
+expect us0.12 60
+expect lp0.1 17
