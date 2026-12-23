@@ -222,12 +222,40 @@ turn PRESET 1
 storecust2
 reboot
 wait 300
-turn PRESET 8 60
-turn PRESET 1
-turn PRESET -1
+expect piece 8
 expect takenotes0 3
 expect takenotes2 >0
 expect lp0.8 60
 expect lp5.1 8
 expect lp0.16 50
 expect lp0.17 0
+expect lp1.5 500
+expect lp0.5 1000
+# any speed: coarse clicks by ratio, stopping at 1; with HOME held a thousandth a click, and HOME's page stays shut
+tap ARP
+expect view 2
+wait 3000
+turn K2 1
+expect lp0.5 1029
+wait 200
+turn K2 -1
+wait 200
+turn K2 -1
+expect lp0.5 972
+wait 200
+turn K2 1
+expect lp0.5 1000
+press HOME
+wait 100
+turn K2 3
+wait 1500
+shot speed.png
+expect lp0.5 1003
+release HOME
+expect view 2
+tap SAVE
+wait 50
+reboot
+wait 300
+expect lp0.5 1003
+expect lp1.5 500

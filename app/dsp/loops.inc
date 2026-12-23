@@ -10,7 +10,6 @@ const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX},
 /* attack, decay, sustain, release as each instrument comes; Decay and Sustain make it a struck or a held one */
 const int8_t EN_INST_ENV[IN_N][4] = {{57, 73, 80, 63}, {67, 73, 90, 66}, {5, 77, 0, 79}, {27, 67, 85, 49}, {21, 50, 100, 36},
                                      {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27}};
-static const uint8_t SPEED_8[5] = {1, 2, 4, 8, 16};      /* a loop's pace, in eighths of the tempo */
 static const uint16_t SNAP_T[4] = {1, LP_TPQ / 4, LP_TPQ / 2, LP_TPQ};
 
 /* an envelope time: a knob's 0..100 over a wide range, even to the ear. 2 ms..10 s, 20 ms..20 s, 10 ms..20 s */
@@ -27,7 +26,6 @@ void en_lp_text(int p, int v, char *b)
     static const char *const SHAPE[LS_N] = {"Sine", "Tri", "Square", "Saw", "Random"};
     static const char *const DEST[LD_N] = {"Pitch", "Filter", "Level", "Pan"};
     static const char *const SNAP[4] = {"Off", "1/16", "1/8", "1/4"};
-    static const char *const SPEED[5] = {"1/8", "1/4", "1/2", "x1", "x2"};
     const char *s = 0;
     if (p == LP_SOUND)
         s = EN_INST_NAME[(unsigned)v < IN_N ? v : 0];
@@ -35,8 +33,6 @@ void en_lp_text(int p, int v, char *b)
         s = v ? "Follow" : "Fixed";
     else if (p == LP_SNAP)
         s = SNAP[v & 3];
-    else if (p == LP_SPEED)
-        s = SPEED[(unsigned)v < 5u ? v : 3];
     else if (p == LP_LSHAPE)
         s = SHAPE[(unsigned)v < LS_N ? v : 0];
     else if (p == LP_LDEST)
@@ -46,6 +42,16 @@ void en_lp_text(int p, int v, char *b)
     if (s) {
         while ((*b++ = *s++))
             ;
+        return;
+    }
+    if (p == LP_SPEED) {                          /* 0.500x */
+        *b++ = (char)('0' + v / 1000);
+        *b++ = '.';
+        *b++ = (char)('0' + v / 100 % 10);
+        *b++ = (char)('0' + v / 10 % 10);
+        *b++ = (char)('0' + v % 10);
+        *b++ = 'x';
+        *b = 0;
         return;
     }
     if (p == LP_LRATE) {                          /* 0.32Hz, 5.0Hz, 12Hz */
@@ -103,7 +109,7 @@ volatile float en_lfo_ph[LP_N];
 static lp_t lp[LP_N];
 static int8_t live_par[LP_NPAR] = {70, IN_RHODES, 16, 0, 40, 3, 0, 60, 0, 1, 0, 40, 57, 73, 80, 63};
 static uint16_t lp_pos[LP_N];
-static uint8_t lp_acc[LP_N];                    /* eighths of a tick towards the next (SPEED_8) */
+static uint16_t lp_acc[LP_N];                   /* thousandths of a tick towards the next */
 static int lp_sub = LP_TPQ / 24;                /* ticks of this clock pulse run already */
 static int8_t lp_var[LP_N][LP_EV];              /* Evolve's turns, over the notes and never in them: steps, or VAR_REST */
 #define VAR_REST 127
@@ -611,9 +617,9 @@ static void lp_run(int n)
     if (!en_lp_on)
         return;
     for (l = 0; l < LP_N; l++) {
-        const int len = lp[l].par[LP_LEN] * LP_TPQ, sp = SPEED_8[lp[l].par[LP_SPEED]], a = lp_acc[l] + n * sp, m = a >> 3;
+        const int len = lp[l].par[LP_LEN] * LP_TPQ, sp = lp[l].speed, a = lp_acc[l] + n * sp, m = a / 1000;
         int p = lp_pos[l];
-        lp_acc[l] = (uint8_t)(a & 7);
+        lp_acc[l] = (uint16_t)(a - m * 1000);
         if (!m)
             continue;
         if (p >= len)                           /* (Length was turned down) */
@@ -630,7 +636,7 @@ static void lp_run(int n)
             if (var == VAR_REST)
                 continue;
             k = ev_note(e, lp[l].par[LP_FOLLOW], var);
-            vox_on(l, k < 0 ? 0 : k > 127 ? 127 : k, e->vel, 0, e->len * 8 / sp + 1);
+            vox_on(l, k < 0 ? 0 : k > 127 ? 127 : k, e->vel, 0, e->len * 1000 / (sp ? sp : 1) + 1);
         }
         p += m;
         en_lp_pos[l] = (uint16_t)((p - 1) % len);
@@ -672,7 +678,7 @@ static void lp_restart(void)
 {
     int l;
     for (l = 0; l < LP_N; l++)
-        lp_pos[l] = en_lp_pos[l] = 0, lp_acc[l] = 7;
+        lp_pos[l] = en_lp_pos[l] = 0, lp_acc[l] = 999;
     lp_sub = LP_TPQ / 24;
     lp_fresh_l = -1;
 }
@@ -689,7 +695,8 @@ static void lp_keep_undo(int l)
 
 static void take_end(int k)                     /* a recorded note let go: its length */
 {
-    uint32_t d = (uint32_t)((uint64_t)(lp_now - lp_take[k].t) * SPEED_8[lp[lp_sel].par[LP_SPEED]] >> 3), max = (uint32_t)lp[lp_sel].par[LP_LEN] * LP_TPQ;
+    uint32_t d = (uint32_t)((uint64_t)(lp_now - lp_take[k].t) * lp[lp_sel].speed / 1000u),
+             max = (uint32_t)lp[lp_sel].par[LP_LEN] * LP_TPQ;
     lp_take[k].on = 0;
     if (lp_take[k].idx < lp[lp_sel].n)
         lp[lp_sel].ev[lp_take[k].idx].len = (uint16_t)(d < 1u ? 1u : d > max ? max : d);
@@ -912,6 +919,11 @@ static void lp_param(int a, int v)
     int8_t *q;
     if (l > LP_LIVE || p >= LP_NPAR)
         return;
+    if (p == LP_SPEED) {
+        if (l < LP_N)
+            lp[l].speed = (uint16_t)(v < LP_SPEED_MIN ? LP_SPEED_MIN : v > LP_SPEED_MAX ? LP_SPEED_MAX : v);
+        return;
+    }
     q = l < LP_N ? lp[l].par : live_par;
     q[p] = (int8_t)(v < EN_LP_INFO[p].lo ? EN_LP_INFO[p].lo : v > EN_LP_INFO[p].hi ? EN_LP_INFO[p].hi : v);
     if (p == LP_SOUND && l == LP_LIVE)           /* the keys in the eight pieces: each sound as it comes */

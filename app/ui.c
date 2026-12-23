@@ -211,6 +211,8 @@ static int knob_get(int k)
 {
     if (k < P_NPARAMS)
         return proj.par[k];
+    if (k == K_LP + LP_SPEED)
+        return cust_now()->lp[ui.loop].speed;
     if (is_lp(k))
         return cust_now()->lp[ui.loop].par[k - K_LP];
     if (k == K_LEDS)
@@ -224,6 +226,9 @@ static void knob_range(int k, int *lo, int *hi)
     if (k < P_NPARAMS) {
         *lo = en_param_info(k)->lo;
         *hi = en_param_info(k)->hi;
+    } else if (k == K_LP + LP_SPEED) {
+        *lo = LP_SPEED_MIN;
+        *hi = LP_SPEED_MAX;
     } else if (is_lp(k)) {
         *lo = EN_LP_INFO[k - K_LP].lo;
         *hi = EN_LP_INFO[k - K_LP].hi;
@@ -273,7 +278,10 @@ static void knob_set(int k, int v)
         proj.par[k] = (int16_t)v;
         en_set(k, v);
     } else if (is_lp(k)) {
-        cust_now()->lp[ui.loop].par[k - K_LP] = (int8_t)v;
+        if (k == K_LP + LP_SPEED)
+            cust_now()->lp[ui.loop].speed = (uint16_t)v;
+        else
+            cust_now()->lp[ui.loop].par[k - K_LP] = (int8_t)v;
         cust_dirty |= (uint8_t)(1u << (proj.piece - EN_NPIECES));
         en_lp_set(ui.loop, k - K_LP, v);
         if (k == K_LP + LP_SOUND)                /* another instrument comes with its own envelope */
@@ -308,13 +316,31 @@ static int32_t accel(int role, int32_t s, int range)
     return s * (int32_t)m;
 }
 
-static void turn(int role, int k, int32_t e)
+/* a loop's speed, by ear: each step the same ratio (about 3 percent), stopping at half, one and two times on the way */
+static int speed_step(int v, int32_t steps)
+{
+    static const int STOP[3] = {500, 1000, 2000};
+    int w = (int)((float)v * fm_exp2f((float)steps * (1.0f / 24.0f)) + 0.5f), i;
+    if (w == v)
+        w += steps > 0 ? 1 : -1;
+    for (i = 0; i < 3; i++)
+        if ((v < STOP[i] && w > STOP[i]) || (v > STOP[i] && w < STOP[i]))
+            return STOP[i];
+    return w;
+}
+
+static void turn(int role, int k, int32_t e, int fine)     /* fine (HOME held): the smallest step a click, however quick */
 {
     int lo, hi;
     if (!e || k == K_NONE || k == K_CPU)
         return;
     knob_range(k, &lo, &hi);
-    knob_set(k, knob_get(k) + accel(role, e, hi - lo));
+    if (fine)
+        knob_set(k, knob_get(k) + e);
+    else if (k == K_LP + LP_SPEED)
+        knob_set(k, speed_step(knob_get(k), accel(role, e, 100)));
+    else
+        knob_set(k, knob_get(k) + accel(role, e, hi - lo));
 }
 
 /* ------------------------------------------------------------- the pool --- */
@@ -676,7 +702,7 @@ static void input(void)
     midi_in();
     if ((e = plat_enc(EN_SELECT)) != 0) {        /* SELECT: the pages; with HOME held, the tempo */
         if (btn >> B_HOME & 1u) {
-            turn(EN_SELECT, P_TEMPO, e);
+            turn(EN_SELECT, P_TEMPO, e, 0);
             ui.btn_used |= 1u << B_HOME;
             if (ui.view == V_GARDEN) {           /* Tempo is the Garden's first knob */
                 ui.touched = 0;
@@ -720,7 +746,9 @@ static void input(void)
     }
     for (i = 0; i < 4; i++)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            turn(EN_K1 + (int)i, VK[ui.view][i], e);
+            turn(EN_K1 + (int)i, VK[ui.view][i], e, (int)(btn >> B_HOME & 1u));
+            if (btn >> B_HOME & 1u)
+                ui.btn_used |= 1u << B_HOME;
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
             ui.act_t = ui.turn_t = plat_ms();
@@ -1123,7 +1151,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         switch (b) {
         case B_HOME: L("HOLD, AND PRESS EDIT: KEYS"); L("OCT-: UNDO  OCT+: GROW"); L("SAVE: CLEAR  REC: FREEZE"); L("SELECT: TEMPO  ALGO: MODE"); return n;
         case B_ENV: L("THE LOOP: LEVEL, SOUND,"); L("BEATS, OCTAVE"); L("AGAIN: ITS ENVELOPE"); return n;
-        case B_ARP: L("THE LOOP'S TONE"); L("TONE, SPEED, PAN, SPACE"); return n;
+        case B_ARP: L("THE LOOP'S TONE"); L("TONE, SPEED, PAN, SPACE"); L("HOLD HOME AND TURN:"); L(" THE FINEST STEPS"); return n;
         case B_LFO: L("THE LOOP'S TAKE"); L("EVOLVE, NOTES, SNAP,"); L("DENSITY"); L("AGAIN: ITS LFO"); return n;
         case B_SEQ: L("AMB-1'S OWN LAYERS"); L("PAD, BELLS, BASS, PULSE"); return n;
         case B_REC: L("RECORDS THE KEYS"); L(" INTO THE LOOP"); L("AGAIN: DONE"); return n;
@@ -1425,7 +1453,8 @@ static void draw_knobs(void)
             for (j = 0; j < n; j++)
                 cv_round(cx - w0 / 2 + j * (pw + gap), 33, pw, 8, 2, j == v - lo ? fill : K_LINE);
         } else if (k != K_CPU) {
-            arc(cx, 37, 12, hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
+            arc(cx, 37, 12, k == K_LP + LP_SPEED ? fm_log2f((float)v / (float)lo) / fm_log2f((float)hi / (float)lo)
+                                                 : hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
         }
         knob_text(k, t);
         text_c(cx, 50, &FONT_B, t, hot ? K_ACC : K_TEXT);
@@ -1822,6 +1851,8 @@ static void speak_dump(void)
             for (x = lo; x <= hi; x++) {
                 if (k < P_NPARAMS)
                     proj.par[k] = (int16_t)x;
+                else if (k == K_LP + LP_SPEED)
+                    cust_now()->lp[ui.loop].speed = (uint16_t)x;
                 else if (is_lp(k))
                     cust_now()->lp[ui.loop].par[k - K_LP] = (int8_t)x;
                 else

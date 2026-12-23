@@ -42,7 +42,9 @@ length in beats, so the loops drift against each other.
 - **LFO:** each loop has its own, always turning, from 0.02 to 20 times a second. Depth 0 is off. Shapes: Sine, Tri, Square,
   Saw, Random (a new value each turn). Targets: Pitch (up to an octave each way), Filter (a low-pass that closes and opens),
   Level (tremolo) and Pan. It moves notes already sounding, the loop's and the keys'.
-- **Speed:** the loop at 1/8, 1/4, 1/2, 1 or 2 times the piece's tempo.
+- **Speed:** the loop against the piece's tempo, anything from 0.010 to 8.000 times. The knob stops at 0.5, 1 and 2 on the way.
+  Hold HOME and turn for steps of 0.001: two alike loops a hair apart drift slowly in and out of phase.
+- **HOME held** gives any of the four knobs its smallest step a click, however fast you turn.
 - **Tempo:** (HOME page) 1 to 120 beats a minute, one for the whole piece.
 - **Space:** how much goes to the echo and the reverb.
 - **Notes:** Follow moves the loop with the chords and keeps it in the scale. Fixed plays what you played.

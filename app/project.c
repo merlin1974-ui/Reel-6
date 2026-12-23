@@ -39,6 +39,8 @@ static void cust_defaults(cust_t *c)
     c->magic = CUST_MAGIC;
     c->format = CUST_FORMAT;
     for (l = 0; l < LP_N; l++)
+        c->lp[l].speed = 1000;
+    for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
             c->lp[l].par[p] = p < LP_ATT ? D[l][p] : p <= LP_REL ? EN_INST_ENV[D[l][LP_SOUND]][p - LP_ATT] : LFO0[p - LP_LRATE];
 }
@@ -49,7 +51,7 @@ static int cust_valid(const cust_t *c)
     if (c->magic != CUST_MAGIC || c->format != CUST_FORMAT)
         return 0;
     for (l = 0; l < LP_N; l++) {
-        if (c->lp[l].n > LP_EV)
+        if (c->lp[l].n > LP_EV || c->lp[l].speed < LP_SPEED_MIN || c->lp[l].speed > LP_SPEED_MAX)
             return 0;
         for (p = 0; p < LP_NPAR; p++)
             if (c->lp[l].par[p] < EN_LP_INFO[p].lo || c->lp[l].par[p] > EN_LP_INFO[p].hi)
@@ -80,6 +82,15 @@ static void cust_from2(cust_t *c)
         for (i = 0; i < 4; i++)
             to[LP_LRATE + i] = (uint8_t)LFO0[i];
     }
+    c->format = 3u;
+}
+
+static void cust_from3(cust_t *c)                /* format 3: one of five speeds */
+{
+    static const uint16_t S[5] = {125, 250, 500, 1000, 2000};
+    int l;
+    for (l = 0; l < LP_N; l++)
+        c->lp[l].speed = S[(unsigned)c->lp[l].par[LP_SPEED] < 5u ? c->lp[l].par[LP_SPEED] : 3];
     c->format = CUST_FORMAT;
 }
 
@@ -90,6 +101,8 @@ static void cust_load(int c)
         cust_from2(&cust[c]);
         n = (int)sizeof cust[c];
     }
+    if (n == (int)sizeof cust[c] && cust[c].magic == CUST_MAGIC && cust[c].format == 3u)
+        cust_from3(&cust[c]);
     if (n != (int)sizeof cust[c] || !cust_valid(&cust[c]))
         cust_defaults(&cust[c]);
     cust_dirty &= (uint8_t)~(1u << c);

@@ -54,7 +54,7 @@ static void fresh(void)
     memset(L, 0, sizeof L);
     for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
-            L[l].par[p] = D[p];
+            L[l].par[p] = D[p], L[l].speed = 1000;
 }
 static void quiet_layers(void) { en_set(P_PAD, 0); en_set(P_BELLS, 0); en_set(P_BASS, 0); en_set(P_PULSE, 0); }
 
@@ -243,10 +243,17 @@ int main(void)
     en_set(P_TEMPO, 120); nout = 0; run(2.0); na = ons(10, a, 64); CHECK(na >= 12, "back at 120: %d", na);
     /* a loop at half and at twice the tempo */
     fresh();
-    for (l = 0; l < 3; l++) { L[l].n = 1; L[l].ev[0].len = 100; L[l].ev[0].note = 60; L[l].ev[0].vel = 90; L[l].par[LP_FOLLOW] = 0; }
-    L[1].par[LP_SPEED] = 2; L[2].par[LP_SPEED] = 4;
+    for (l = 0; l < 6; l++) { L[l].n = 1; L[l].ev[0].len = 100; L[l].ev[0].note = 60; L[l].ev[0].vel = 90; L[l].par[LP_FOLLOW] = 0; }
+    L[1].speed = 500; L[2].speed = 2000; L[3].speed = 1010; L[4].speed = 10; L[5].speed = 8000;
     en_lp_load(L); en_play(1); nout = 0; run(15.9);
     CHECK(ons(10, a, 64) == 8 && ons(11, a, 64) == 4 && ons(12, a, 64) == 16, "speeds %d %d %d", ons(10, a, 64), ons(11, a, 64), ons(12, a, 64));
+    CHECK(ons(14, a, 64) == 1 && ons(15, a, 64) == 64, "the ends %d %d", ons(14, a, 64), ons(15, a, 64));
+    run(184.3);                               /* 200 s in all: 100 laps, and 101 at 1.010 (each a lap at the start) */
+    {
+        int c0 = 0, c3 = 0;
+        for (i = 0; i < nout; i++) { c0 += out[i].st == 0x9A; c3 += out[i].st == 0x9D; }
+        CHECK(c3 - c0 == 1, "phasing: %d laps against %d", c3, c0);
+    }
     en_play(0); run(1.0);
     fresh(); en_lp_load(L); en_lp_sel(0); run(3.0);
     en_lp_set(0, LP_SOUND, IN_VOICES);

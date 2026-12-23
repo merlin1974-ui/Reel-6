@@ -54,7 +54,9 @@ int app_expect(const char *what, int *got)
     } else if (!strncmp(what, "takenotes", 9)) { /* takenotesN: the notes in custom loop N (0..5), as the project has them */
         g = cust_now()->lp[atoi(what + 9) % LP_N].n;
     } else if (!strncmp(what, "lp", 2) && strchr(what, '.')) {   /* lpL.P: loop L's setting P (loops.h LP_*) */
-        g = cust_now()->lp[atoi(what + 2) % LP_N].par[atoi(strchr(what, '.') + 1) % LP_NPAR];
+        const lp_t *o = &cust_now()->lp[atoi(what + 2) % LP_N];
+        int q = atoi(strchr(what, '.') + 1) % LP_NPAR;
+        g = q == LP_SPEED ? o->speed : o->par[q];
     } else if (!strncmp(what, "par", 3))          /* parN: parameter N (amb.h P_*) */
         g = proj.par[atoi(what + 3)];
     else
@@ -73,6 +75,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         memcpy(old + 4, &f, 4);
         for (l = 0; l < LP_N; l++) {
             memcpy(old + 8 + l * z, &cust[0].lp[l], CUST2_PAR);
+            old[8 + l * z + LP_SPEED] = (uint8_t)(l == 1 ? 2 : 3);     /* loop 2 at half speed */
             memcpy(old + 8 + l * z + CUST2_PAR, (const uint8_t *)&cust[0].lp[l] + LP_NPAR, z - CUST2_PAR);
         }
         plat_store_save(OBJ_CUST0, old, CUST2_SIZE);

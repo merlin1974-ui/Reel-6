@@ -25,6 +25,9 @@ extern const char *const EN_INST_NAME[IN_N];
 enum { LS_SINE, LS_TRI, LS_SQUARE, LS_SAW, LS_RANDOM, LS_N };
 enum { LD_PITCH, LD_FILTER, LD_LEVEL, LD_PAN, LD_N };
 
+#define LP_SPEED_MIN 10                /* a loop's speed: 0.010 to 8.000 times the tempo */
+#define LP_SPEED_MAX 8000
+
 /* a loop's settings */
 enum {
     LP_LEVEL, LP_SOUND, LP_LEN, LP_OCT,           /* Loop page */
@@ -49,7 +52,8 @@ typedef struct {
 } lp_ev_t;
 typedef struct {
     int8_t par[LP_NPAR];
-    uint8_t n, rsv[3];
+    uint8_t n, rsv;
+    uint16_t speed;                    /* thousandths of the tempo (its place in par[LP_SPEED] is unused) */
     lp_ev_t ev[LP_EV];
 } lp_t;
 
