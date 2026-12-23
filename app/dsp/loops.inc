@@ -4,7 +4,8 @@
 
 const char *const EN_INST_NAME[IN_N] = {"Rhodes", "Voices", "Bell", "Bass", "Organ", "Piano", "Pluck", "Thump", "Hats",
                                        "Kalimba", "Bowl", "Flute", "Strings", "Chimes", "Birds", "Wind", "Water",
-                                       "User 1", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8"};
+                                       "User 1", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8",
+                                       "Vinyl", "Hiss", "Velvet", "Halo", "Shimmer", "Drone", "Sub"};
 const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX}, {-3, 3}, {0, 100}, {0, 4},
                                        {-50, 50}, {0, 100}, {0, 100}, {0, 1}, {0, 3}, {0, 100},
                                        {0, 100}, {0, 100}, {0, 100}, {0, 100},
@@ -13,7 +14,9 @@ const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX},
 const int8_t EN_INST_ENV[IN_N][4] = {{57, 73, 80, 63}, {67, 73, 90, 66}, {5, 77, 0, 79}, {27, 67, 85, 49}, {21, 50, 100, 36},
                                      {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27},
                                      {0, 70, 0, 60}, {30, 95, 0, 95}, {44, 60, 90, 45}, {65, 70, 90, 65},
-                                     {0, 60, 100, 82}, {0, 60, 100, 55}, {76, 60, 100, 78}, {40, 60, 100, 66}};   /* (a User sound's: its own) */
+                                     {0, 60, 100, 82}, {0, 60, 100, 55}, {76, 60, 100, 78}, {40, 60, 100, 66},
+                                     [IN_VINYL] = {20, 60, 100, 40}, {45, 60, 100, 55}, {68, 70, 90, 70}, {73, 70, 95, 75},
+                                     {74, 70, 100, 82}, {80, 70, 100, 80}, {25, 60, 95, 45}};   /* (a User sound's: its own) */
 const lp_info_t EN_US_INFO[US_NPAR] = {{0, UW_N - 1}, {0, UW_N - 1}, {-24, 24}, {0, 100}, {0, 100}, {0, 100},
                                        {0, 100}, {0, 100}, {0, 100}, {0, 100}, {-50, 50}, {0, 100}};
 static const uint16_t SNAP_T[4] = {1, LP_TPQ / 4, LP_TPQ / 2, LP_TPQ};
@@ -263,6 +266,8 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
         while (n < 24)
             n += 12;
     }
+    while (v->inst == IN_SUB && n > 47)          /* 33..123 Hz, whatever is played */
+        n -= 12;
     while (n > 103)
         n -= 12;
     while (n < 24)
@@ -332,7 +337,8 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
 
 static const float IN_GAIN[IN_N] = {0.42f, 0.45f, 0.5f, 0.42f, 0.26f, 0.5f, 0.42f, 1.0f, 0.3f,
                                     0.5f, 0.36f, 0.4f, 0.36f, 0.34f, 0.6f, 0.9f, 0.7f,
-                                    0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f};
+                                    0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f, 0.4f,
+                                    0.7f, 0.4f, 0.42f, 0.36f, 0.27f, 0.45f, 0.5f};
 
 static void vox_osc(vox_t *v, uint32_t n, float tone)     /* the instrument alone, into vbuf */
 {
@@ -569,7 +575,7 @@ static void lp_render(uint32_t n)
             continue;
         act++;
         depth = v->src < LP_N ? lp[v->src].par[LP_LDEPTH] : 0;
-        if (!depth && v->inst >= IN_USER1) {     /* its filter's sweep, in steps as fine */
+        if (!depth && IS_USER(v->inst)) {     /* its filter's sweep, in steps as fine */
             for (j = 0; j < n; j += LFO_SEG)
                 vox_part(v, j, n - j < LFO_SEG ? n - j : LFO_SEG, 0, 0.0f);
         } else if (!depth) {
@@ -808,25 +814,28 @@ static void lp_grow(int l)
 {
     lp_t *o = &lp[l];
     const int snd = o->par[LP_SOUND], held = o->par[LP_SUS] > 0, drum = snd == IN_THUMP || snd == IN_HATS,
-              nature = snd >= IN_CHIMES && snd <= IN_WATER,       /* few, and long */
+              nature = (snd >= IN_CHIMES && snd <= IN_WATER) || (snd >= IN_VELVET && snd <= IN_SHIMMER),     /* few, and long */
+              bed = snd == IN_VINYL || snd == IN_HISS || snd == IN_DRONE,       /* one, the whole loop through */
               grid = drum ? LP_TPQ / 2 : LP_TPQ, slots = o->par[LP_LEN] * LP_TPQ / grid,
               home = (fdiv(60 - par[P_ROOT], 12)) * nsteps;
     int want = 1 + (o->par[LP_DENS] * slots + 100) / (nature ? 1000 : held ? 400 : 200), i, j, k;
     lp_keep_undo(l);
     o->n = 0;
+    if (bed)
+        want = 1;
     if (want > LP_EV / 2)
         want = LP_EV / 2;
     for (i = 0; i < want * 3 && o->n < want; i++) {
         lp_ev_t *e = &o->ev[o->n];
-        int t = lrandi(slots) * grid, off;
+        int t = bed ? 0 : lrandi(slots) * grid, off;
         for (j = 0; j < o->n && o->ev[j].t != t; j++)
             ;
         if (j < o->n)
             continue;
         off = lrand() < 0.72f ? 2 * lrandi(chord_nt) + (lrand() < 0.25f ? nsteps : 0) : 1 + 2 * lrandi(3);
-        if (drum)
+        if (drum || bed)
             off = 0;
-        k = nature ? 6 + lrandi(8) : held ? 2 + lrandi(5) : 1;                /* quarter notes */
+        k = bed ? LP_LEN_MAX : nature ? 6 + lrandi(8) : held ? 2 + lrandi(5) : 1;                /* quarter notes */
         e->t = (uint16_t)t;
         e->len = (uint16_t)(k * LP_TPQ > o->par[LP_LEN] * LP_TPQ ? o->par[LP_LEN] * LP_TPQ : k * LP_TPQ);
         if (drum)

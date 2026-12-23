@@ -255,6 +255,68 @@ static void water(vox_t *v, uint32_t n, float tone)     /* bubbles, each a short
     v->idx = fm_flush(low);
 }
 
+/* ---- worn tape and vinyl */
+static void vinyl(vox_t *v, uint32_t n, float tone)     /* dust and scratches; one of them comes round with the record. Tone: how worn */
+{
+    float s0 = v->ic[0], s1 = v->ic[1], r0 = v->ic[2], low = v->ic[3], *c = v->c1;
+    uint32_t j;
+    svf_coefs(c, 2600.0f * v_bend * fm_exp2f(0.35f * fm_log2f(v->inc * (EN_SR / 262.0f))), 0.8f);
+    for (j = 0; j < n; j++) {
+        const float x = nz();
+        float hit = 0.0f, v1, v2, v3;
+        if (--v->t1 <= 0) {                     /* dust: mostly faint, now and then a pop */
+            const float a = lrand();
+            hit = (0.45f + 3.0f * a * a * a * a) * (lrand() < 0.5f ? 1.0f : -1.0f);
+            v->t1 = (int32_t)((0.05f + 1.9f * lrand()) * 0.22f * fm_exp2f(-5.0f * tone) * EN_SR) + 20;
+        }
+        if (--v->t2 <= 0) {                     /* the scratch: 33 1/3 turns a minute, as three quick ticks */
+            v->idx += 1.0f;
+            if (v->idx >= 3.0f) {
+                v->idx = 0.0f;
+                v->t2 = (int32_t)(1.8f * EN_SR) - 2 * 900;
+            } else {
+                v->t2 = 900;
+            }
+            hit += (0.9f + 1.3f * tone) * (v->idx == 1.0f ? 1.0f : 0.5f);
+        }
+        v3 = hit + x * (0.008f + 0.03f * tone) - s1;
+        v1 = c[0] * s0 + c[1] * v3;
+        v2 = s1 + c[1] * s0 + c[2] * v3;
+        s0 = 2.0f * v1 - s0;
+        s1 = 2.0f * v2 - s1;
+        low += 0.006f * (x - low);              /* the motor, felt more than heard */
+        r0 += 0.006f * (low - r0);
+        vbuf[j] = (v1 + 0.4f * v2) * 1.6f + r0 * 0.8f;
+    }
+    v->ic[0] = fm_flush(s0);
+    v->ic[1] = fm_flush(s1);
+    v->ic[2] = fm_flush(r0);
+    v->ic[3] = fm_flush(low);
+}
+
+static void hiss(vox_t *v, uint32_t n, float tone)      /* tape: a hiss that flutters, and drops out for a moment now and then */
+{
+    const float top = fm_clampf(0.12f + 0.75f * tone, 0.0f, 0.85f), bot = fm_clampf(v->inc * FM_TWO_PI * 1.5f, 0.02f, 0.4f);
+    const float w = 1.0f - fm_expf(-(float)n * (1.0f / (0.03f * EN_SR)));
+    float a = v->ic[0], b = v->ic[1], g = v->m[0], dg;
+    uint32_t j;
+    if ((v->t1 -= (int32_t)n) <= 0) {
+        const int drop = v->m[1] > 0.5f && lrand() < 0.12f;
+        v->m[1] = drop ? 0.15f + 0.3f * lrand() : 0.82f + 0.18f * lrand();
+        v->t1 = (int32_t)((drop ? 0.05f + 0.12f * lrand() : 0.08f + 0.35f * lrand()) * EN_SR);
+    }
+    v->m[0] += (v->m[1] - v->m[0]) * w;
+    dg = (v->m[0] - g) / (float)n;
+    for (j = 0; j < n; j++) {
+        a += top * (nz() - a);
+        b += bot * (a - b);
+        g += dg;
+        vbuf[j] = (a - b) * g * 0.9f;
+    }
+    v->ic[0] = fm_flush(a);
+    v->ic[1] = fm_flush(b);
+}
+
 /* ---- all of them: how a voice starts, and its sound */
 static void snd_start(vox_t *v, float f, float tone, float fv)
 {
@@ -273,7 +335,7 @@ static void snd_start(vox_t *v, float f, float tone, float fv)
         v->idec = secs_dec(5.0f);
         break;
     case IN_FLUTE: svf_coefs(v->c1, f * EN_SR * 2.0f, 0.35f); break;
-    case IN_STRINGS:
+    case IN_STRINGS: case IN_VELVET: case IN_DRONE:
         v->p1 = lrand();
         v->ic[0] = lrand();
         break;
@@ -284,8 +346,17 @@ static void snd_start(vox_t *v, float f, float tone, float fv)
         v->t1 = (int32_t)EN_SR;
         break;
     case IN_BIRDS: bird_call(v, tone); break;   /* it sings at once */
+    case IN_HALO:
+        for (i = 0; i < 4; i++)
+            v->m[i] = lrand();
+        svf_coefs(v->c1, f * EN_SR * 4.0f, 0.5f);
+        break;
+    case IN_SHIMMER:
+        for (i = 0; i < 4; i++)
+            v->m[i] = 1.0f + 0.25f * (float)i;  /* its grains one after another */
+        break;
     default:
-        if (v->inst >= IN_USER1)
+        if (IS_USER(v->inst))
             v->idx = 1.0f;                      /* the filter's sweep, from its start */
         break;
     }
@@ -301,6 +372,130 @@ static void snd_osc(vox_t *v, uint32_t n, float tone)
     case IN_CHIMES: chimes(v, n, tone); return;
     case IN_WIND: wind(v, n, tone); return;
     case IN_WATER: water(v, n, tone); return;
+    case IN_VINYL: vinyl(v, n, tone); return;
+    case IN_HISS: hiss(v, n, tone); return;
+    case IN_VELVET: {                           /* a warm pad: two saws and the octave under, a low-pass that breathes */
+        const float i2 = inc * 1.0036f, i3 = inc * 0.5f, br = 1.0f + 0.35f * sine(v->m[0]);
+        const float c = fm_clampf(inc * FM_TWO_PI * (1.2f + 7.0f * tone) * br, 0.01f, 0.6f);
+        float q = v->ic[0], a = v->ic[2], b = v->ic[3];
+        for (j = 0; j < n; j++) {
+            a += c * (0.8f * (blep_saw(p0, inc) + blep_saw(p1, i2)) + 1.1f * sine(q) - a);
+            b += c * (a - b);
+            vbuf[j] = b * 0.7f;
+            if ((p0 += inc) >= 1.0f)
+                p0 -= 1.0f;
+            if ((p1 += i2) >= 1.0f)
+                p1 -= 1.0f;
+            if ((q += i3) >= 1.0f)
+                q -= 1.0f;
+        }
+        v->ic[0] = q;
+        v->ic[2] = fm_flush(a);
+        v->ic[3] = fm_flush(b);
+        v->m[0] = frac1(v->m[0] + 0.13f * (float)n / EN_SR);
+        break;
+    }
+    case IN_HALO: {                             /* an airy one: pure harmonics that swell each in its own time, and breath */
+        static const float RATE[4] = {0.11f, 0.17f, 0.23f, 0.31f};
+        const float br = 0.06f + 0.3f * tone, i2 = inc * 1.0028f, *c = v->c1;
+        float h[4], s0 = v->ic[0], s1 = v->ic[1];
+        int k;
+        for (k = 0; k < 4; k++) {
+            h[k] = 0.55f + 0.45f * sine(v->m[k]);
+            v->m[k] = frac1(v->m[k] + RATE[k] * (float)n / EN_SR);
+        }
+        h[1] *= 0.35f + 0.3f * tone;
+        h[2] *= 0.15f + 0.35f * tone;
+        h[3] *= 0.08f + 0.35f * tone;
+        for (j = 0; j < n; j++) {
+            const float v3 = nz() - s1, v1 = c[0] * s0 + c[1] * v3, v2 = s1 + c[1] * s0 + c[2] * v3;
+            s0 = 2.0f * v1 - s0;
+            s1 = 2.0f * v2 - s1;
+            vbuf[j] = 0.5f * (sine(p0) + sine(p1)) + h[1] * sine(2.0f * p1) + h[2] * sine(3.0f * p0) + h[3] * sine(4.0f * p1) +
+                      br * h[0] * v1;
+            if ((p0 += inc) >= 1.0f)
+                p0 -= 1.0f;
+            if ((p1 += i2) >= 1.0f)
+                p1 -= 1.0f;
+        }
+        v->ic[0] = fm_flush(s0);
+        v->ic[1] = fm_flush(s1);
+        break;
+    }
+    case IN_SHIMMER: {                          /* grains an octave and more above the note, fading in and out over each other */
+        int k;
+        for (j = 0; j < n; j++)
+            vbuf[j] = 0.0f;
+        for (k = 0; k < 4; k++) {
+            float g, dg;
+            if (v->m[k] >= 1.0f && (v->m[k] -= (float)n / (0.6f * EN_SR)) < 1.0f) {      /* (waiting its turn, then) a new grain */
+                static const float UP[5] = {2.0f, 4.0f, 3.0f, 8.0f, 6.0f};
+                float f = inc * UP[lrandi(2 + (int)(3.99f * tone) > 5 ? 5 : 2 + (int)(3.99f * tone))];
+                while (f > 7000.0f / EN_SR)
+                    f *= 0.5f;
+                v->c1[k] = f * (1.0f + 0.006f * (lrand() - 0.5f));
+                v->c2[k] = 1.0f / ((0.7f + 1.6f * lrand()) * EN_SR);
+                v->m[k] = v->ic[k] = 0.0f;
+            }
+            if (v->m[k] >= 1.0f)
+                continue;
+            g = sine(0.5f * v->m[k]);
+            v->m[k] += v->c2[k] * (float)n;
+            dg = (sine(0.5f * (v->m[k] < 1.0f ? v->m[k] : 1.0f)) - g) / (float)n;
+            {
+                const float i1 = v->c1[k] * v_bend;
+                float q = v->ic[k];
+                for (j = 0; j < n; j++) {
+                    g += dg;
+                    vbuf[j] += g * g * sine(q);
+                    if ((q += i1) >= 1.0f)
+                        q -= 1.0f;
+                }
+                v->ic[k] = q;
+            }
+            if (v->m[k] >= 1.0f)
+                v->m[k] = 1.0f + 0.3f * lrand();
+        }
+        return;
+    }
+    case IN_DRONE: {                            /* the note low, its fifth and itself again, through a filter that never settles */
+        const float i1 = inc * 0.5f, i2 = i1 * 1.4991f, i3 = i1 * 1.0031f, *c = v->c1;
+        const float w = 1.0f - fm_expf(-(float)n * (1.0f / (2.5f * EN_SR)));
+        float q = v->ic[0], s0 = v->ic[2], s1 = v->ic[3];
+        if ((v->t1 -= (int32_t)n) <= 0) {
+            v->t1 = (int32_t)((2.0f + 5.0f * lrand()) * EN_SR);
+            v->m[1] = 2.2f * lrand();
+        }
+        v->m[0] += (v->m[1] - v->m[0]) * w;
+        svf_coefs(v->c1, i1 * EN_SR * (1.5f + 6.0f * tone) * fm_exp2f(v->m[0]), 0.55f);
+        for (j = 0; j < n; j++) {
+            const float x = 0.6f * (blep_saw(p0, i1) + blep_saw(q, i3)) + 0.4f * blep_saw(p1, i2);
+            const float v3 = x - s1, v1 = c[0] * s0 + c[1] * v3, v2 = s1 + c[1] * s0 + c[2] * v3;
+            s0 = 2.0f * v1 - s0;
+            s1 = 2.0f * v2 - s1;
+            vbuf[j] = 0.75f * v2;
+            if ((p0 += i1) >= 1.0f)
+                p0 -= 1.0f;
+            if ((p1 += i2) >= 1.0f)
+                p1 -= 1.0f;
+            if ((q += i3) >= 1.0f)
+                q -= 1.0f;
+        }
+        v->ic[0] = q;
+        v->ic[2] = fm_flush(s0);
+        v->ic[3] = fm_flush(s1);
+        break;
+    }
+    case IN_SUB: {                              /* a sine, pressed a little: Tone gives it the harmonics small speakers need */
+        const float g = 1.0f + 5.0f * tone * tone, d = 0.9f * tone;
+        for (j = 0; j < n; j++) {
+            const float x = g * sine(p0);
+            vbuf[j] = x / (1.0f + d * (x < 0.0f ? -x : x)) + 0.12f * tone * sine(2.0f * p0);
+            if ((p0 += inc) >= 1.0f)
+                p0 -= 1.0f;
+        }
+        break;
+    }
     case IN_KALIMBA:
         for (j = 0; j < n; j++) {
             vbuf[j] = sine(p0) + idx * sine(p1);

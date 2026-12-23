@@ -11,7 +11,7 @@ on:
     inputs:
       version:
         description: Version (X.Y)
-        default: "0.5"
+        default: "0.6"
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      VERSION: ${{ inputs.version || '0.5' }}
+      VERSION: ${{ inputs.version || '0.6' }}
     steps:
       - uses: actions/checkout@v4
 

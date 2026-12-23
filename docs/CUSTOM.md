@@ -35,8 +35,9 @@ length in beats, so the loops drift against each other.
 | LFO again: LFO | Rate, Depth, Shape, Target, with the wave drawn |
 | SEQ: Layers | AMB-1's own Pad, Bells, Bass and Pulse, under your loops. They start at 0 |
 
-- **Sound:** keys (Rhodes, Piano, Organ, Voices), orchestra (Strings, Flute), struck (Pluck, Kalimba, Bell, Bowl), low and
-  drums (Bass, Thump, Hats), nature (Chimes, Birds, Wind, Water) and User 1 to 8. All are made as they play. A loop holds notes, not audio, so you can change
+- **Sound:** keys (Rhodes, Piano, Organ, Voices), orchestra (Strings, Flute), pads (Velvet, Halo, Shimmer, Drone),
+  struck (Pluck, Kalimba, Bell, Bowl), low and drums (Bass, Sub, Thump, Hats), nature (Chimes, Birds, Wind, Water), lo-fi
+  (Vinyl, Hiss) and User 1 to 8. All are made as they play. A loop holds notes, not audio, so you can change
   its instrument after recording.
 - **Envelope:** each loop has its own. Attack goes from 2 ms to 10 s, Decay from 20 ms to 20 s, Release from 10 ms to 20 s.
   With Sustain at 0 a held note dies away. A change is heard from the next note. Choosing another Sound loads that
@@ -73,6 +74,20 @@ They sound as long as the note is held, and never the same twice. The note and T
 | Birds | how high they sing | slow calls, to quick chatter |
 | Wind | how high it blows | a rush, to a whistle |
 | Water | the size of the drops | drips, a stream, rain |
+
+## The pads and the lo-fi sounds
+
+| Sound | What it is | Tone, low to high |
+|---|---|---|
+| Velvet | a warm pad with an octave under it, its filter breathing | dark, to open |
+| Halo | an airy pad: pure harmonics swelling each in its own time | round, to glassy and breathy |
+| Shimmer | grains one to three octaves over the note, fading over each other | octaves, to fifths and higher |
+| Drone | the note an octave down and its fifth, under a wandering filter | a hum, to a buzz |
+| Sub | a sine between 33 and 123 Hz, whatever is played | pure, to driven (heard on small speakers) |
+| Vinyl | dust, pops and one scratch that returns 33 1/3 times a minute | a clean record, to a worn one |
+| Hiss | tape hiss that flutters and drops out for a moment | dull, to bright |
+
+HOME + OCT+ on Vinyl, Hiss or Drone makes one note as long as the loop, so it plays all the time.
 
 ## User sounds
 

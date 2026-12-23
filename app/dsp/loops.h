@@ -20,10 +20,12 @@
 /* instruments */
 enum { IN_RHODES, IN_VOICES, IN_BELL, IN_BASS, IN_ORGAN, IN_PIANO, IN_PLUCK, IN_THUMP, IN_HATS,
        IN_KALIMBA, IN_BOWL, IN_FLUTE, IN_STRINGS, IN_CHIMES, IN_BIRDS, IN_WIND, IN_WATER,
-       IN_USER1, IN_N = IN_USER1 + 8 };   /* (numbers are saved: new ones at the end) */
+       IN_USER1, IN_USER8 = IN_USER1 + 7,
+       IN_VINYL, IN_HISS, IN_VELVET, IN_HALO, IN_SHIMMER, IN_DRONE, IN_SUB, IN_N };   /* (numbers are saved: new ones at the end) */
 
 /* a User sound: two oscillators, noise and a filter, and the envelope it comes with */
 #define NUSER 8
+#define IS_USER(k) ((k) >= IN_USER1 && (k) <= IN_USER8)
 enum { UW_SINE, UW_TRI, UW_SAW, UW_SQUARE, UW_PULSE, UW_N };
 enum {
     US_W1, US_W2, US_TUNE, US_DETUNE,             /* Osc page */

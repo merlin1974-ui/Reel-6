@@ -63,7 +63,7 @@ static const user_t U[NUSER] = {
     {{UW_SQUARE, UW_TRI, -12, 5, 40, 0, 0, 0, 55, 20, 0, 0}, {22, 60, 70, 45}}, {{UW_SINE, UW_TRI, 12, 5, 25, 0, 50, 0, 58, 45, 0, 0}, {55, 60, 90, 60}},
     {{UW_PULSE, UW_SINE, -12, 0, 45, 0, 0, 25, 38, 35, 22, 35}, {2, 55, 60, 35}}, {{UW_SINE, UW_SQUARE, 7, 40, 12, 60, 0, 0, 85, 0, 0, 0}, {0, 62, 0, 62}},
     {{UW_SAW, UW_PULSE, 0, 60, 50, 0, 0, 10, 34, 65, 32, 50}, {0, 64, 30, 50}}, {{UW_SINE, UW_SINE, 0, 0, 0, 0, 0, 0, 100, 0, 0, 40}, {21, 50, 100, 36}}};
-static const int8_t *env_of(int l) { return l >= IN_USER1 ? U[l - IN_USER1].env : EN_INST_ENV[l]; }
+static const int8_t *env_of(int l) { return IS_USER(l) ? U[l - IN_USER1].env : EN_INST_ENV[l]; }
 
 int main(void)
 {

@@ -85,7 +85,7 @@ expect peak_db_min -30
 turn ALGO 1
 expect loop 0
 tap ENV
-spin K2 6
+turn K2 10 60
 expect lp0.1 6
 wait 100
 shot loop.png
@@ -267,7 +267,7 @@ expect view 1
 wait 1000
 turn K2 1
 expect lp0.1 9
-turn K2 6
+turn K2 7
 expect lp0.1 13
 expect lp0.14 100
 shot nature.png
@@ -278,7 +278,7 @@ turn SELECT 1
 expect view 3
 tap ENV
 wait 1000
-turn K2 4
+turn K2 6
 expect lp0.1 17
 expect lp0.12 62
 tap ARP
@@ -330,3 +330,18 @@ expect us0.2 7
 expect us0.8 47
 expect us0.12 60
 expect lp0.1 17
+# the lo-fi beds and the pads: a grown Vinyl is one note, the whole loop long
+tap ENV
+expect view 1
+turn K2 -2
+expect lp0.1 25
+press HOME
+tap OCT+
+release HOME
+wait 50
+expect takenotes0 1
+wait 1500
+shot lofi.png
+turn K2 -16 40
+expect lp0.1 27
+shot pads.png

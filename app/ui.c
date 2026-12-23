@@ -216,11 +216,12 @@ static const char *mode_name(void)
 static user_t *user_now(void)                    /* the selected loop's User sound; 0: it has another */
 {
     int k = is_custom() ? cust_now()->lp[ui.loop].par[LP_SOUND] : 0;
-    return k >= IN_USER1 && k < IN_N ? &users.u[k - IN_USER1] : 0;
+    return IS_USER(k) ? &users.u[k - IN_USER1] : 0;
 }
 /* the sounds in the knob's order, by kind */
-static const uint8_t SOUND_ORDER[IN_N] = {IN_RHODES, IN_PIANO, IN_ORGAN, IN_VOICES, IN_STRINGS, IN_FLUTE, IN_PLUCK, IN_KALIMBA,
-                                          IN_BELL, IN_BOWL, IN_BASS, IN_THUMP, IN_HATS, IN_CHIMES, IN_BIRDS, IN_WIND, IN_WATER,
+static const uint8_t SOUND_ORDER[IN_N] = {IN_RHODES, IN_PIANO, IN_ORGAN, IN_VOICES, IN_STRINGS, IN_FLUTE,
+                                          IN_VELVET, IN_HALO, IN_SHIMMER, IN_DRONE, IN_PLUCK, IN_KALIMBA, IN_BELL, IN_BOWL,
+                                          IN_BASS, IN_SUB, IN_THUMP, IN_HATS, IN_CHIMES, IN_BIRDS, IN_WIND, IN_WATER, IN_VINYL, IN_HISS,
                                           IN_USER1, IN_USER1 + 1, IN_USER1 + 2, IN_USER1 + 3, IN_USER1 + 4, IN_USER1 + 5,
                                           IN_USER1 + 6, IN_USER1 + 7};
 static int sound_place(int k)
@@ -233,9 +234,10 @@ static int sound_place(int k)
 static const char *sound_kind(int k)
 {
     int i = sound_place(k);
-    return i < 4 ? "KEYS" : i < 6 ? "ORCHESTRA" : i < 10 ? "STRUCK" : i < 13 ? "LOW & DRUMS" : i < 17 ? "NATURE" : "YOURS";
+    return i < 4 ? "KEYS" : i < 6 ? "ORCHESTRA" : i < 10 ? "PADS" : i < 14 ? "STRUCK" : i < 18 ? "LOW & DRUMS" : i < 22 ? "NATURE" :
+           i < 24 ? "LO-FI" : "YOURS";
 }
-static const int8_t *sound_env(int k) { return k >= IN_USER1 ? users.u[k - IN_USER1].env : EN_INST_ENV[k]; }
+static const int8_t *sound_env(int k) { return IS_USER(k) ? users.u[k - IN_USER1].env : EN_INST_ENV[k]; }
 
 static int is_us(int k) { return k >= K_US && k < K_US + US_NPAR; }
 static int is_lp(int k) { return k >= K_LP && k < K_LP + LP_NPAR; }
@@ -1399,7 +1401,8 @@ static void draw_loops(void)
 {
     static const uint16_t C[IN_N] = {K_PAD, K_PAD, K_BELL, K_BASS, K_PAD, K_BELL, K_BELL, K_PULSE, K_PULSE,
                                       K_BELL, K_BELL, K_PAD, K_PAD, K_BELL, K_BELL, K_FROST, K_FROST,
-                                      K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC};
+                                      K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC, K_ACC,
+                                      K_PULSE, K_PULSE, K_PAD, K_PAD, K_BELL, K_BASS, K_BASS};
     char t[16];
     int l, i;
     int32_t x;
