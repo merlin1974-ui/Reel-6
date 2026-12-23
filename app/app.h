@@ -25,6 +25,7 @@ enum { OBJ_PROJ, OBJ_PANEL, OBJ_CUST0, OBJ_CUST1, OBJ_CUST2, OBJ_CUST3, OBJ_NOBJ
 #define PROJ_MAGIC 0x364C5252u           /* "RRL6" */
 #define PROJ_FORMAT 1u
 #define CUST_MAGIC 0x36504C52u           /* "RLP6" */
+#define CUST_FORMAT 2u                   /* 2: the envelopes, the finer clock */
 #define NCUSTOM 4                        /* custom pieces: the player's loops, after AMB-1's eight */
 #define NPIECES (EN_NPIECES + NCUSTOM)
 

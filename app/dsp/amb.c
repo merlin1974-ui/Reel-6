@@ -28,7 +28,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Density", 0, 100, 40},  {"Evolve", 0, 100, 35},   {"Drift", 0, 100, 25},    {"Hits", 0, 100, 35},
     {"Echo", 0, 100, 45},     {"Echo time", 0, 5, 3},   {"Reverb", 0, 100, 65},   {"Size", 0, 100, 80},
     {"Bright", 0, 100, 40},   {"Swell", 0, 100, 60},    {"Bell tone", 0, 100, 50}, {"Motion", 0, 100, 50},
-    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 120, 72},   {"Root", 0, 11, 2},
+    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 1, 120, 72},   {"Root", 0, 11, 2},
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 1, 0},
     {"Bass oct", -1, 1, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
@@ -346,7 +346,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
 static float mtof(float n) { return 440.0f * tunefac * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
 
 /* the loops and the keys (loops.inc, below) */
-static void lp_pulse(void), lp_let_go(void), lp_restart(void), lp_quiet(void), rec_stop(void);
+static void lp_between(float frac), lp_pulse(void), lp_let_go(void), lp_restart(void), lp_quiet(void), rec_stop(void);
 static void lp_cmd(int a, int b), lp_param(int a, int v), key_note(int n, int vel);
 
 /* a sine table: 1024 points a turn, plus one */
@@ -1220,8 +1220,12 @@ static void apply(int p, int v)
         }
         break;
     case P_TUNE: tunefac = fm_exp2f((float)v * (1.0f / 1200.0f)); break;
-    case P_TEMPO:
+    case P_TEMPO: {
+        const float was = step_len;
         tempo_set();
+        if (was > EN_SR * 0.51f || step_len > EN_SR * 0.51f)     /* slower than AMB-1 goes (30): not to sit out the old pulse */
+            pulse_left *= was > 0.0f ? step_len / was : 0.0f;
+    }
         echo_time();
         break;
     case P_ROOT:
@@ -1809,6 +1813,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
                 clock_pulse();
                 pulse_left += step_len * (1.0f / 6.0f);
             }
+            lp_between(1.0f - pulse_left / (step_len * (1.0f / 6.0f)));
             if ((float)k > pulse_left)
                 k = (uint32_t)pulse_left + 1u;
         }

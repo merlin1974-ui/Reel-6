@@ -2,7 +2,7 @@
 /* The player's own tape loops, and the keys as an instrument (not in AMB-1; built into its engine, amb.c).
  *
  * Six loops of notes, each with its own instrument, length and place. A loop holds notes, not sound: what was
- * played can change its instrument afterwards. Loops run at 24 ticks a quarter note, the MIDI clock's.
+ * played can change its instrument afterwards.
  * A note keeps both what was played (for a loop that stays as played) and where it lay on the scale, counted from the
  * chord's degree (for a loop that follows the harmony).
  *
@@ -14,7 +14,7 @@
 #define LP_N 6                         /* loops */
 #define LP_LIVE 6                      /* and the keys' own settings, where no loop is selected (the eight pieces) */
 #define LP_EV 48                       /* notes a loop */
-#define LP_TPQ 24                      /* ticks a quarter note */
+#define LP_TPQ 960                     /* ticks a quarter note: fine enough to play into at 1 beat a minute */
 #define LP_LEN_MAX 64                  /* quarter notes */
 
 /* instruments */
@@ -24,14 +24,16 @@ extern const char *const EN_INST_NAME[IN_N];
 /* a loop's settings */
 enum {
     LP_LEVEL, LP_SOUND, LP_LEN, LP_OCT,           /* Loop page */
-    LP_TONE, LP_RING, LP_PAN, LP_SPACE,           /* Tone page */
+    LP_TONE, LP_SPEED, LP_PAN, LP_SPACE,           /* Tone page */
     LP_EVOLVE, LP_FOLLOW, LP_SNAP, LP_DENS,       /* Take page */
+    LP_ATT, LP_DEC, LP_SUS, LP_REL,               /* Envelope page */
     LP_NPAR
 };
 typedef struct {
     int8_t lo, hi;
 } lp_info_t;
 extern const lp_info_t EN_LP_INFO[LP_NPAR];
+extern const int8_t EN_INST_ENV[IN_N][4];         /* each instrument's own attack, decay, sustain, release */
 void en_lp_text(int p, int v, char *buf);         /* the value as the screen shows it (10 bytes) */
 
 typedef struct {

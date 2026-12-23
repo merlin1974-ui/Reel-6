@@ -50,7 +50,7 @@ static lp_t L[LP_N];
 static void fresh(void)
 {
     int l, p;
-    static const int8_t D[LP_NPAR] = {70, IN_PIANO, 4, 0, 40, 30, 0, 0, 0, 1, 0, 40};
+    static const int8_t D[LP_NPAR] = {70, IN_PIANO, 4, 0, 40, 3, 0, 0, 0, 1, 0, 40, 8, 80, 0, 51};
     memset(L, 0, sizeof L);
     for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
@@ -82,8 +82,8 @@ int main(void)
     en_note(69, 80); run(0.3); en_note(69, 0);
     en_lp_rec(0); run(0.02);
     CHECK(en_lp(0)->n == 2, "2 notes, got %d", en_lp(0)->n);
-    CHECK(en_lp(0)->ev[0].t == 11 || en_lp(0)->ev[0].t == 12, "at %d", en_lp(0)->ev[0].t);
-    CHECK(abs(en_lp(0)->ev[0].len - 19) <= 1, "held %d ticks", en_lp(0)->ev[0].len);
+    CHECK(abs(en_lp(0)->ev[0].t - 480) < 25, "at %d", en_lp(0)->ev[0].t);
+    CHECK(abs(en_lp(0)->ev[0].len - 768) < 30, "held %d ticks", en_lp(0)->ev[0].len);
     nout = 0;
     run(8.0);
     na = ons(10, a, 64);
@@ -123,7 +123,7 @@ int main(void)
     run(0.32);                                   /* past the middle of the first beat: goes to the second */
     nout = 0;
     en_note(64, 100); run(0.4); en_note(64, 0); run(0.2);
-    CHECK(en_lp(0)->n == 1 && en_lp(0)->ev[0].t == 24, "snapped to %d", en_lp(0)->ev[0].t);
+    CHECK(en_lp(0)->n == 1 && en_lp(0)->ev[0].t == LP_TPQ, "snapped to %d", en_lp(0)->ev[0].t);
     CHECK(ons(10, a, 64) == 0 || nout == 0 || ons(10, a, 64) < 2, "once");
     na = ons(10, a, 64);
     run(2.0);
@@ -155,7 +155,7 @@ int main(void)
     /* Evolve: the loop varies, the notes kept stay; at 0 it is itself again */
     fresh();
     L[0].n = 4;
-    for (i = 0; i < 4; i++) { L[0].ev[i].t = (uint16_t)(i * 24); L[0].ev[i].len = 6; L[0].ev[i].note = (uint8_t)(62 + 2 * i); L[0].ev[i].vel = 90; }
+    for (i = 0; i < 4; i++) { L[0].ev[i].t = (uint16_t)(i * LP_TPQ); L[0].ev[i].len = LP_TPQ / 4; L[0].ev[i].note = (uint8_t)(62 + 2 * i); L[0].ev[i].vel = 90; }
     L[0].par[LP_FOLLOW] = 0; L[0].par[LP_EVOLVE] = 100;
     en_lp_load(L); en_play(1); run(0.1); nout = 0; run(40.0);
     na = ons(10, a, 64);
@@ -174,6 +174,8 @@ int main(void)
     for (l = 0; l < IN_N; l++) {
         double r[2];
         en_lp_set(0, LP_SOUND, l);
+        for (i = 0; i < 4; i++)
+            en_lp_set(0, LP_ATT + i, EN_INST_ENV[l][i]);
         for (i = 0; i < 2; i++) {
             en_lp_set(0, LP_TONE, i ? 100 : 20);
             en_note(57, 100); meter(); run(1.0); r[i] = rms();
@@ -184,7 +186,42 @@ int main(void)
         printf("  %-7s rms %.4f (dark) %.4f (bright)\n", EN_INST_NAME[l], r[0], r[1]);
     }
     /* 20 keys at once: ten voices, no more, all let go */
+    /* the envelope does what it says: a slow attack, a sustain level that holds, a release that ends */
+    {
+        double a1, a2, s1, s2;
+        en_lp_set(0, LP_SOUND, IN_ORGAN); en_lp_set(0, LP_TONE, 20);
+        en_lp_set(0, LP_ATT, 81); en_lp_set(0, LP_DEC, 57); en_lp_set(0, LP_SUS, 50); en_lp_set(0, LP_REL, 61);   /* 2 s, 1 s, half, 1 s */
+        en_note(57, 100); meter(); run(0.3); a1 = rms(); run(1.4); meter(); run(0.2); a2 = rms();
+        run(2.0); meter(); run(0.3); s1 = rms(); run(6.0); meter(); run(0.3); s2 = rms();
+        printf("  envelope: %.4f %.4f (attack) %.4f %.4f (sustain)\n", a1, a2, s1, s2);
+        CHECK(a1 < 0.2 * a2, "attack"); CHECK(fabs(s1 / s2 - 1) < 0.05 && s1 < 0.65 * a2 && s1 > 0.4 * a2, "sustain");
+        en_note(57, 0); run(0.7); CHECK(en_lp_active == 1, "still releasing"); run(1.0); CHECK(en_lp_active == 0, "released");
+        for (i = 0; i < 101; i += 50)            /* the extremes: bounded, and they end */
+            for (l = 0; l < 101; l += 100) {
+                en_lp_set(0, LP_ATT, l); en_lp_set(0, LP_DEC, i); en_lp_set(0, LP_SUS, 100 - l); en_lp_set(0, LP_REL, i / 2);
+                en_note(60, 127); meter(); run(0.5); en_note(60, 0); run(2.0);
+                CHECK(peak < 0.95 && en_lp_active == 0, "extremes %d %d: %f", i, l, peak);
+            }
+        for (i = 0; i < 4; i++) en_lp_set(0, LP_ATT + i, EN_INST_ENV[IN_VOICES][i]);
+    }
+    /* 1 beat a minute: notes 0.2 s apart stay apart, and the loop's lap is the right length; back up, no old pulse to sit out */
+    fresh(); L[0].par[LP_LEN] = 1; L[0].par[LP_FOLLOW] = 0;
+    en_set(P_TEMPO, 1); en_lp_load(L); en_play(0); run(0.1); en_lp_rec(1); run(1.0);
+    for (i = 0; i < 4; i++) { en_note(60 + i, 90); run(0.15); en_note(60 + i, 0); run(0.05); }
+    en_lp_rec(0); run(0.02);
+    CHECK(en_lp(0)->n == 4 && en_lp(0)->ev[0].t < en_lp(0)->ev[1].t && en_lp(0)->ev[1].t < en_lp(0)->ev[2].t, "apart at 1");
+    nout = 0; run(57.0); CHECK(ons(10, a, 64) == 0, "not yet"); run(3.0); CHECK(ons(10, a, 64) == 4, "a lap: %d", ons(10, a, 64));
+    en_set(P_TEMPO, 120); nout = 0; run(2.0); na = ons(10, a, 64); CHECK(na >= 12, "back at 120: %d", na);
+    /* a loop at half and at twice the tempo */
+    fresh();
+    for (l = 0; l < 3; l++) { L[l].n = 1; L[l].ev[0].len = 100; L[l].ev[0].note = 60; L[l].ev[0].vel = 90; L[l].par[LP_FOLLOW] = 0; }
+    L[1].par[LP_SPEED] = 2; L[2].par[LP_SPEED] = 4;
+    en_lp_load(L); en_play(1); nout = 0; run(15.9);
+    CHECK(ons(10, a, 64) == 8 && ons(11, a, 64) == 4 && ons(12, a, 64) == 16, "speeds %d %d %d", ons(10, a, 64), ons(11, a, 64), ons(12, a, 64));
+    en_play(0); run(1.0);
+    fresh(); en_lp_load(L); en_lp_sel(0); run(3.0);
     en_lp_set(0, LP_SOUND, IN_VOICES);
+    for (i = 0; i < 4; i++) en_lp_set(0, LP_ATT + i, EN_INST_ENV[IN_VOICES][i]);
     meter();
     for (i = 0; i < 20; i++) { en_note(50 + i, 127); run(0.02); }
     CHECK(en_lp_active == 10, "%d voices", en_lp_active);

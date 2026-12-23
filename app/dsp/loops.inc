@@ -3,13 +3,26 @@
  * own, so the eight pieces play exactly as they did. */
 
 const char *const EN_INST_NAME[IN_N] = {"Rhodes", "Voices", "Bell", "Bass", "Organ", "Piano", "Pluck", "Thump", "Hats"};
-const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX}, {-3, 3}, {0, 100}, {0, 100},
-                                       {-50, 50}, {0, 100}, {0, 100}, {0, 1}, {0, 3}, {0, 100}};
-static const uint8_t SNAP_T[4] = {1, 6, 12, 24};
+const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX}, {-3, 3}, {0, 100}, {0, 4},
+                                       {-50, 50}, {0, 100}, {0, 100}, {0, 1}, {0, 3}, {0, 100},
+                                       {0, 100}, {0, 100}, {0, 100}, {0, 100}};
+/* attack, decay, sustain, release as each instrument comes; Decay and Sustain make it a struck or a held one */
+const int8_t EN_INST_ENV[IN_N][4] = {{57, 73, 80, 63}, {67, 73, 90, 66}, {5, 77, 0, 79}, {27, 67, 85, 49}, {21, 50, 100, 36},
+                                     {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27}};
+static const uint8_t SPEED_8[5] = {1, 2, 4, 8, 16};      /* a loop's pace, in eighths of the tempo */
+static const uint16_t SNAP_T[4] = {1, LP_TPQ / 4, LP_TPQ / 2, LP_TPQ};
+
+/* an envelope time: a knob's 0..100 over a wide range, even to the ear. 2 ms..10 s, 20 ms..20 s, 10 ms..20 s */
+static float env_secs(int p, int v)
+{
+    return p == LP_ATT ? 0.002f * fm_expf((float)v * 0.08517f)
+                       : p == LP_DEC ? 0.02f * fm_expf((float)v * 0.06908f) : 0.01f * fm_expf((float)v * 0.07601f);
+}
 
 void en_lp_text(int p, int v, char *b)
 {
     static const char *const SNAP[4] = {"Off", "1/16", "1/8", "1/4"};
+    static const char *const SPEED[5] = {"1/8", "1/4", "1/2", "x1", "x2"};
     const char *s = 0;
     if (p == LP_SOUND)
         s = EN_INST_NAME[(unsigned)v < IN_N ? v : 0];
@@ -17,11 +30,30 @@ void en_lp_text(int p, int v, char *b)
         s = v ? "Follow" : "Fixed";
     else if (p == LP_SNAP)
         s = SNAP[v & 3];
+    else if (p == LP_SPEED)
+        s = SPEED[(unsigned)v < 5u ? v : 3];
     else if (p == LP_PAN && !v)
         s = "Mid";
     if (s) {
         while ((*b++ = *s++))
             ;
+        return;
+    }
+    if (p == LP_ATT || p == LP_DEC || p == LP_REL) {     /* 35ms, 1.2s, 12s */
+        int ms = (int)(env_secs(p, v) * 1000.0f + 0.5f);
+        if (ms >= 10000) {
+            b = itoa_s((ms + 500) / 1000, b);
+        } else if (ms >= 1000) {
+            ms = (ms + 50) / 100;
+            b = itoa_s(ms / 10, b);
+            *b++ = '.';
+            *b++ = (char)('0' + ms % 10);
+        } else {
+            b = itoa_s(ms, b);
+            *b++ = 'm';
+        }
+        *b++ = 's';
+        *b = 0;
         return;
     }
     if (p == LP_PAN) {
@@ -41,8 +73,10 @@ volatile float en_lp_glow[LP_N];
 volatile int8_t en_lp_undo_l = -1;
 
 static lp_t lp[LP_N];
-static int8_t live_par[LP_NPAR] = {70, IN_RHODES, 16, 0, 40, 30, 0, 60, 0, 1, 0, 40};
+static int8_t live_par[LP_NPAR] = {70, IN_RHODES, 16, 0, 40, 3, 0, 60, 0, 1, 0, 40, 57, 73, 80, 63};
 static uint16_t lp_pos[LP_N];
+static uint8_t lp_acc[LP_N];                    /* eighths of a tick towards the next (SPEED_8) */
+static int lp_sub = LP_TPQ / 24;                /* ticks of this clock pulse run already */
 static int8_t lp_var[LP_N][LP_EV];              /* Evolve's turns, over the notes and never in them: steps, or VAR_REST */
 #define VAR_REST 127
 static uint8_t lp_fresh[LP_EV];                 /* just recorded a little ahead of the tape: not to sound twice */
@@ -107,14 +141,13 @@ static int ev_note(const lp_ev_t *e, int follow, int var)
 }
 
 /* ------------------------------------------------------------- voices --- */
-/* Ten, shared by the loops and the keys. Two kinds of instrument: held ones (Rhodes, Voices, Bass, Organ) swell to a
- * level and let go; struck ones die away by themselves (the piano and the pluck are damped when let go). Ring is the
- * swell of the first and the length of the second. */
+/* Ten, shared by the loops and the keys. All have the same envelope, the loop's own: attack (a line), decay to the
+ * sustain level and release (each by 60 dB in its time). High notes of the bell, piano and pluck decay sooner. */
 #define NVOX 10
 typedef struct {
-    float p0, p1, inc, minc, att, tgt, arate, rrate, e, dec, idx, idec, ic[4], c1[4], c2[4], amp, ll, lr, m[4];
+    float p0, p1, inc, minc, e, arate, dec, sus, rel, idx, idec, ic[4], c1[4], c2[4], amp, ll, lr, m[4];
     int32_t left;                               /* a loop's note: ticks to go */
-    uint8_t on, inst, src, key, live, note, sung;
+    uint8_t on, inst, src, key, live, note, sung, stage;    /* stage: 0 attack, 1 decay and sustain, 2 let go */
 } vox_t;
 static vox_t vox[NVOX];
 static float lp_dcl, lp_dcr;                    /* what a stolen voice leaves behind, let down gently */
@@ -132,10 +165,7 @@ static void vox_off(vox_t *v)                   /* let go */
     }
     v->live = 0;
     v->left = 0;
-    if (v->inst != IN_BELL && v->inst != IN_THUMP && v->inst != IN_HATS) {
-        v->tgt = 0.0f;
-        v->arate = v->rrate;
-    }
+    v->stage = 2;
 }
 
 static float secs_dec(float s) { return fm_expf(-6.9f / (s * EN_SR)); }
@@ -143,13 +173,13 @@ static float secs_dec(float s) { return fm_expf(-6.9f / (s * EN_SR)); }
 static void vox_on(int src, int n, int vel, int live, int32_t left)
 {
     const int8_t *p = vpar(src);
-    const float tone = (float)p[LP_TONE] * 0.01f, ring = (float)p[LP_RING] * 0.01f, fv = (float)vel * (1.0f / 127.0f);
-    float f, best = 1e9f, r2 = ring * ring;
+    const float tone = (float)p[LP_TONE] * 0.01f, fv = (float)vel * (1.0f / 127.0f);
+    float f, best = 1e9f, track = 1.0f;
     int i, b = 0, key = n;
     vox_t *v;
     for (i = 0; i < NVOX; i++) {                /* a free voice, else the faintest; a held key's goes last */
-        float a = !vox[i].on ? -1.0f : vox[i].att * vox[i].e * vox[i].amp + (vox[i].live ? 4.0f : 0.0f) +
-                                       (vox[i].tgt > 0.0f && vox[i].dec == 1.0f ? 1.0f : 0.0f);
+        float a = !vox[i].on ? -1.0f : vox[i].e * vox[i].amp + (vox[i].live ? 4.0f : 0.0f) +
+                                       (vox[i].stage < 2 && vox[i].sus > 0.05f ? 1.0f : 0.0f);
         if (a < best) {
             best = a;
             b = i;
@@ -185,20 +215,15 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
     v->p0 = v->p1 = 0.0f;
     v->inc = v->minc = f;
     v->amp = 0.2f + 0.8f * fv * fv;
-    v->att = 0.0f;
-    v->tgt = 1.0f;
-    v->e = 1.0f;
-    v->dec = 1.0f;                              /* the held kind */
+    v->e = 0.0f;
+    v->stage = 0;
     v->idx = 0.0f;
     v->idec = 1.0f;
-    v->arate = 1.0f / ((0.006f + 1.2f * r2) * EN_SR);
-    v->rrate = 1.0f / ((0.05f + 1.6f * r2) * EN_SR);
     switch (v->inst) {
     case IN_VOICES: {
         float vw = tone * 2.999f;
         int a = (int)vw;
         vw -= (float)a;
-        v->arate = 1.0f / ((0.03f + 1.2f * r2) * EN_SR);
         svf_coefs(v->c1, VOWEL[a][0] + (VOWEL[a + 1][0] - VOWEL[a][0]) * vw, 0.45f);
         svf_coefs(v->c2, VOWEL[a][1] + (VOWEL[a + 1][1] - VOWEL[a][1]) * vw, 0.3f);
         break;
@@ -206,41 +231,36 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
     case IN_BELL: {
         int ri = (int)(tone * 4.99f);
         v->minc = f * RATIO[ri > 4 ? 4 : ri];
-        v->dec = secs_dec(fm_clampf(4.2f - (float)(n - 60) * 0.06f, 1.6f, 5.0f) * (0.25f + 1.5f * ring));
+        track = fm_clampf(1.0f - (float)(n - 60) * 0.015f, 0.4f, 1.3f);
         v->idx = (0.15f + 6.5f * tone * tone) * (0.6f + 0.4f * fv) * (1.0f / FM_TWO_PI);
         v->idec = secs_dec(0.35f + 2.6f * tone);
-        v->arate = 0.0056f;
         break;
     }
     case IN_PIANO:                              /* soft: a felted hammer, the overtones gone first */
-        v->dec = secs_dec(fm_clampf(7.0f - (float)(n - 48) * 0.09f, 1.5f, 8.0f) * (0.25f + 1.5f * ring));
+        track = fm_clampf(1.0f - (float)(n - 48) * 0.013f, 0.25f, 1.2f);
         v->idx = (0.25f + 2.4f * tone) * (0.4f + 0.6f * fv) * (1.0f / FM_TWO_PI);
         v->idec = secs_dec(1.4f);
-        v->arate = 0.006f;
-        v->rrate = 1.0f / (0.12f * EN_SR);
         break;
     case IN_PLUCK:
-        v->dec = secs_dec(fm_clampf(3.0f - (float)(n - 48) * 0.03f, 0.8f, 3.5f) * (0.25f + 1.5f * ring));
+        track = fm_clampf(1.0f - (float)(n - 48) * 0.01f, 0.3f, 1.2f);
         v->idx = fm_clampf(f * FM_TWO_PI * (3.0f + 14.0f * tone) * (0.5f + 0.5f * fv), 0.01f, 0.75f);   /* its low-pass */
-        v->idec = secs_dec(1.2f + 2.0f * ring);
-        v->arate = 0.03f;
-        v->rrate = 1.0f / (0.1f * EN_SR);
+        v->idec = secs_dec(1.9f);
         break;
     case IN_THUMP:
         v->minc = f;
         v->inc = f * (1.6f + 1.8f * tone);
-        v->dec = secs_dec(0.15f + 1.1f * ring);
-        v->arate = 0.02f;
         break;
     case IN_HATS:
         v->idx = fm_clampf(0.5f + 0.7f * tone, 0.5f, 1.2f);
-        v->dec = secs_dec(0.04f + 1.0f * r2);
-        v->arate = 0.3f;
         for (i = 0; i < 4; i++)
             v->m[i] = 0.0f;
         break;
     default: break;
     }
+    v->arate = 1.0f / (env_secs(LP_ATT, p[LP_ATT]) * EN_SR);
+    v->dec = secs_dec(env_secs(LP_DEC, p[LP_DEC]) * track);
+    v->sus = (float)p[LP_SUS] * 0.01f;
+    v->rel = secs_dec(env_secs(LP_REL, p[LP_REL]));
     v->on = 1;
     v->sung = 1;
     if (src < LP_N)
@@ -258,7 +278,7 @@ static void vox_osc(vox_t *v, uint32_t n, float tone)     /* the instrument alon
     uint32_t j;
     switch (v->inst) {
     case IN_RHODES: {                           /* AMB-1's pad: the overtones bloom as it swells */
-        const float ix = 0.03f + 0.22f * tone * (0.35f + 0.65f * v->att);
+        const float ix = 0.03f + 0.22f * tone * (0.35f + 0.65f * v->e);
         for (j = 0; j < n; j++) {
             vbuf[j] = (sine(p0 + sine(p0) * ix + 1.0f) + 0.12f * sine(2.0f * p0)) * 1.2f;
             if ((p0 += inc) >= 1.0f)
@@ -384,7 +404,7 @@ static void lp_render(uint32_t n)
     for (i = 0; i < NVOX; i++) {
         vox_t *v = &vox[i];
         const int8_t *p;
-        float g, a, gl, gr, att, e, sr, x = 0.0f;
+        float g, a, gl, gr, e, sr, x = 0.0f;
         if (!v->on)
             continue;
         act++;
@@ -395,12 +415,17 @@ static void lp_render(uint32_t n)
         gl = fm_cosf(a) * 1.4142f * g;
         gr = fm_sinf(a) * 1.4142f * g;
         sr = (float)p[LP_SPACE] * 0.012f * g;
-        att = v->att;
         e = v->e;
         for (j = 0; j < n; j++) {
-            att += (v->tgt - att) * v->arate;
-            e *= v->dec;
-            x = vbuf[j] * att * e;
+            if (v->stage == 1) {
+                e = v->sus + (e - v->sus) * v->dec;
+            } else if (v->stage == 2) {
+                e *= v->rel;
+            } else if ((e += v->arate) >= 1.0f) {
+                e = 1.0f;
+                v->stage = 1;
+            }
+            x = vbuf[j] * e;
             mixl[j] += x * gl;
             mixr[j] += x * gr;
             rsend[j] += x * sr;
@@ -408,9 +433,8 @@ static void lp_render(uint32_t n)
         }
         v->ll = x * gl;
         v->lr = x * gr;
-        v->att = att;
         v->e = e;
-        if (v->e < 0.0006f || (v->tgt == 0.0f && att < 0.0006f)) {
+        if (v->stage && v->e < 0.0006f) {
             vox_off(v);
             v->on = 0;
         }
@@ -460,24 +484,30 @@ static void lp_pass(int l)                      /* the end of a pass: with Evolv
     }
 }
 
-static void lp_pulse(void)                      /* a 24th of a quarter note */
+/* n ticks go by (at most a clock pulse's, less than a beat): notes over, the loops along, what lies on the way sounds */
+static void lp_run(int n)
 {
     int i, l;
-    lp_now++;
+    if (n <= 0)
+        return;
+    lp_now += (uint32_t)n;
     for (i = 0; i < NVOX; i++)
-        if (vox[i].on && vox[i].left > 0 && --vox[i].left == 0)
+        if (vox[i].on && vox[i].left > 0 && (vox[i].left -= n) <= 0)
             vox_off(&vox[i]);
     if (!en_lp_on)
         return;
     for (l = 0; l < LP_N; l++) {
-        const int len = lp[l].par[LP_LEN] * LP_TPQ;
+        const int len = lp[l].par[LP_LEN] * LP_TPQ, sp = SPEED_8[lp[l].par[LP_SPEED]], a = lp_acc[l] + n * sp, m = a >> 3;
         int p = lp_pos[l];
+        lp_acc[l] = (uint8_t)(a & 7);
+        if (!m)
+            continue;
         if (p >= len)                           /* (Length was turned down) */
             p = 0;
         for (i = 0; i < lp[l].n; i++) {
             const lp_ev_t *e = &lp[l].ev[i];
-            int n, var = lp[l].par[LP_EVOLVE] ? lp_var[l][i] : 0;
-            if (e->t != p)
+            int k, d = e->t - p, var = lp[l].par[LP_EVOLVE] ? lp_var[l][i] : 0;
+            if (e->t >= len || (d < 0 ? d + len : d) >= m)
                 continue;
             if (l == lp_fresh_l && lp_fresh[i]) {
                 lp_fresh[i] = 0;
@@ -485,15 +515,34 @@ static void lp_pulse(void)                      /* a 24th of a quarter note */
             }
             if (var == VAR_REST)
                 continue;
-            n = ev_note(e, lp[l].par[LP_FOLLOW], var);
-            vox_on(l, n < 0 ? 0 : n > 127 ? 127 : n, e->vel, 0, e->len ? e->len : 1);
+            k = ev_note(e, lp[l].par[LP_FOLLOW], var);
+            vox_on(l, k < 0 ? 0 : k > 127 ? 127 : k, e->vel, 0, e->len * 8 / sp + 1);
         }
-        en_lp_pos[l] = (uint16_t)p;
-        if (++p >= len) {
-            p = 0;
+        p += m;
+        en_lp_pos[l] = (uint16_t)((p - 1) % len);
+        if (p >= len) {
+            p -= len;
             lp_pass(l);
         }
         lp_pos[l] = (uint16_t)p;
+    }
+}
+
+#define SUB (LP_TPQ / 24)
+static void lp_pulse(void)                      /* a MIDI clock pulse, ours or another's: the rest of the last, the first of this */
+{
+    lp_run(SUB - lp_sub);
+    lp_run(1);
+    lp_sub = 1;
+}
+
+static void lp_between(float frac)              /* our own clock, that far from one pulse to the next */
+{
+    int t = 1 + (int)(frac * (float)SUB);
+    t = t > SUB ? SUB : t;
+    if (t > lp_sub) {
+        lp_run(t - lp_sub);
+        lp_sub = t;
     }
 }
 
@@ -509,7 +558,8 @@ static void lp_restart(void)
 {
     int l;
     for (l = 0; l < LP_N; l++)
-        lp_pos[l] = en_lp_pos[l] = 0;
+        lp_pos[l] = en_lp_pos[l] = 0, lp_acc[l] = 7;
+    lp_sub = LP_TPQ / 24;
     lp_fresh_l = -1;
 }
 
@@ -525,7 +575,7 @@ static void lp_keep_undo(int l)
 
 static void take_end(int k)                     /* a recorded note let go: its length */
 {
-    uint32_t d = lp_now - lp_take[k].t, max = (uint32_t)lp[lp_sel].par[LP_LEN] * LP_TPQ;
+    uint32_t d = (uint32_t)((uint64_t)(lp_now - lp_take[k].t) * SPEED_8[lp[lp_sel].par[LP_SPEED]] >> 3), max = (uint32_t)lp[lp_sel].par[LP_LEN] * LP_TPQ;
     lp_take[k].on = 0;
     if (lp_take[k].idx < lp[lp_sel].n)
         lp[lp_sel].ev[lp_take[k].idx].len = (uint16_t)(d < 1u ? 1u : d > max ? max : d);
@@ -750,7 +800,10 @@ static void lp_param(int a, int v)
         return;
     q = l < LP_N ? lp[l].par : live_par;
     q[p] = (int8_t)(v < EN_LP_INFO[p].lo ? EN_LP_INFO[p].lo : v > EN_LP_INFO[p].hi ? EN_LP_INFO[p].hi : v);
-    if (p == LP_EVOLVE && !v && l < LP_N)
+    if (p == LP_SOUND && l == LP_LIVE)           /* the keys in the eight pieces: each sound as it comes */
+        for (p = 0; p < 4; p++)
+            q[LP_ATT + p] = EN_INST_ENV[q[LP_SOUND]][p];
+    else if (p == LP_EVOLVE && !v && l < LP_N)
         lp_home(l);
 }
 

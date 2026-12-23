@@ -89,10 +89,29 @@ spin K2 6
 expect lp0.1 6
 wait 100
 shot loop.png
+# its envelope: ENV again; each sound comes with its own
+tap ENV
+expect view 7
+expect lp0.12 0
+expect lp0.14 0
+wait 3000
+turn K1 20
+expect lp0.12 >0
+wait 100
+shot env.png
+wait 1500
+shot env2.png
+turn SELECT 1
+expect view 2
+turn SELECT -1
+expect view 7
+turn SELECT -1
+expect view 1
 tap ARP
 wait 100
 shot tone.png
 tap LFO
+wait 3000
 spin K1 60
 expect lp0.8 60
 wait 100
@@ -157,3 +176,15 @@ wait 1700
 release SAVE
 wait 50
 expect takenotes0 3
+# the envelope page is the custom pieces' own: past them, the first page of a layer
+tap ENV
+tap ENV
+expect view 7
+turn PRESET 4 60
+expect piece 0
+expect view 1
+# down to 1 beat a minute
+tap HOME
+wait 3000
+spin K1 -200
+expect par18 1

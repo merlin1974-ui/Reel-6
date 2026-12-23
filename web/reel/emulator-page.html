@@ -6,17 +6,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>REEL-6 in the browser</title>
-<meta name="claude:search" content="A playable FM-1 synthesizer panel running REEL-6, a fork of the AMB-1 ambient firmware. Press the buttons, turn the knobs and play the keys: record six tape loops of notes, each with its own instrument and length, over a generative ambient machine. An emulator, groovebox and looper.">
+<meta name="claude:search" content="A playable FM-1 synthesizer panel running REEL-6, a fork of the AMB-1 ambient firmware. Press the buttons, turn the knobs and play the keys: record six tape loops of notes, each with its own instrument, envelope and length, over a generative ambient machine. An emulator, groovebox and looper.">
 <meta name="description" content="REEL for the M-VAVE FM-1, in the browser: the same code the FM-1 runs.">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* light: --muted, --accent and --teal darkened just enough for 4.5:1 on the cream */
-:root { --ground: #faf4e8; --ink: #48392f; --muted: #6e5c4b; --rule: #e6dccb; --accent: #b84a1e; --teal: #1b776e; --card: #fffaf1;
+:root { --ground: #e3e8ee; --ink: #141c28; --muted: #4e5b6b; --rule: #c3ccd7; --accent: #1462b8; --teal: #1462b8; --card: #f6f9fc;
         --bad: #a3271b; --focus: #1f6fd1; color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --ground: #1c1814; --ink: #f2e8d8; --muted: #b3a28e; --rule: #3a322a; --accent: #f28a5a; --teal: #4cc3b6; --card: #26201b; --bad: #ff8a73; --focus: #79adff; color-scheme: dark; }
+  :root:not([data-theme="light"]) { --ground: #151a21; --ink: #e6ecf3; --muted: #9dabbc; --rule: #303a47; --accent: #6fb2f5; --teal: #6fb2f5; --card: #1e252f; --bad: #ff8a73; --focus: #79adff; color-scheme: dark; }
 }
-:root[data-theme="dark"] { --ground: #1c1814; --ink: #f2e8d8; --muted: #b3a28e; --rule: #3a322a; --accent: #f28a5a; --teal: #4cc3b6; --card: #26201b; --bad: #ff8a73; --focus: #79adff; color-scheme: dark; }
+:root[data-theme="dark"] { --ground: #151a21; --ink: #e6ecf3; --muted: #9dabbc; --rule: #303a47; --accent: #6fb2f5; --teal: #6fb2f5; --card: #1e252f; --bad: #ff8a73; --focus: #79adff; color-scheme: dark; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 body { background: var(--ground); color: var(--ink); margin: 0; padding-inline: 16px; padding-block: 28px 48px;
@@ -44,7 +44,7 @@ a { color: var(--accent); }
 .dim .btnface, .dim .keyface { opacity: var(--dimop, 1); }   /* the dim lights at the app's brightness (APP_DIM_LEVELS, plat_dim_ns): the frames' dimOp */
 .start { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10, 11, 13, .55); border-radius: 4.4% / 6.9%; }
 .start button { font: 600 1.25rem "Barlow Semi Condensed", "Barlow", sans-serif; letter-spacing: .04em; padding: .7em 1.6em;
-                border-radius: 999px; border: 0; background: #f28a5a; color: #2a140a; cursor: pointer; }
+                border-radius: 999px; border: 0; background: #6fb2f5; color: #0a1624; cursor: pointer; }
 .start[hidden] { display: none; }
 .turn { display: none; margin: 0 0 .8rem; color: var(--muted); font-size: .92rem; }
 @media (orientation: portrait) and (max-width: 700px) { .turn { display: block; } }
@@ -117,7 +117,7 @@ kbd { font: 600 .85em ui-monospace, Menlo, monospace; background: var(--card); b
 <li>Turn PRESETS right, past the eighth piece, to Custom 1. It starts empty.</li>
 <li>Play the keys. Press REC, play into the loop, and press REC again.</li>
 <li>Turn ALGORITHM for the next loop. Six loops, six lengths.</li>
-<li>Press ENV, then turn KNOB 2 to change the loop's instrument.</li>
+<li>Press ENV, then turn KNOB 2 to change the loop's instrument. Press ENV again to shape its attack, decay, sustain and release.</li>
 </ol>
 <p>Hold HOME and press: EDIT, keys play or set the scale. OCT−, undo. OCT+, let AMB-1 fill the loop. SAVE, clear it. REC, freeze.</p>
 <p>A modified version of <a href="https://github.com/charlesvestal/fm1-amb">AMB-1 by Charles Vestal</a>, under MPL-2.0. Not yet run on an FM-1.</p>

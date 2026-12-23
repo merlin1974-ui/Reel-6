@@ -28,18 +28,23 @@ length in beats, so the loops drift against each other.
 | HOME + SAVE | Clears the loop |
 | SAVE | Saves everything. Held for 1.5 s: this piece goes back to what was last saved |
 | ENV: Loop | Level, Sound, Beats (1 to 64), Octave |
-| ARP: Tone | Tone, Ring, Pan, Space |
+| ENV again: Envelope | Attack, Decay, Sustain, Release, with the shape drawn |
+| ARP: Tone | Tone, Speed, Pan, Space |
 | LFO: Take | Evolve, Notes, Snap, Density |
 | SEQ: Layers | AMB-1's own Pad, Bells, Bass and Pulse, under your loops. They start at 0 |
 
 - **Sound:** Rhodes, Voices, Bell, Bass, Organ, Piano, Pluck, Thump, Hats. A loop holds notes, not audio, so you can change
   its instrument after recording.
-- **Ring:** how slowly a held sound swells and fades, or how long a struck one lasts.
+- **Envelope:** each loop has its own. Attack goes from 2 ms to 10 s, Decay from 20 ms to 20 s, Release from 10 ms to 20 s.
+  With Sustain at 0 a held note dies away. A change is heard from the next note. Choosing another Sound loads that
+  instrument's own envelope.
+- **Speed:** the loop at 1/8, 1/4, 1/2, 1 or 2 times the piece's tempo.
+- **Tempo:** (HOME page) 1 to 120 beats a minute, one for the whole piece.
 - **Space:** how much goes to the echo and the reverb.
 - **Notes:** Follow moves the loop with the chords and keeps it in the scale. Fixed plays what you played.
 - **Evolve:** at 0 the loop repeats exactly. Turned up, notes wander, rest and come home. What you recorded is never
   changed: turn it back to 0 and it is there. (Evolve on the HOME page is for AMB-1's own layers.)
-- **Snap:** Off, 1/16, 1/8 or 1/4, as you record. Off keeps time to 1/24 of a beat.
+- **Snap:** Off, 1/16, 1/8 or 1/4, as you record. Off keeps your own timing.
 
 A loop holds 48 notes. Ten notes sound at once, across the loops and the keys; past that, the faintest gives way.
 MIDI out: the keys on channel 4, the loops on channels 11 to 16.

@@ -28,23 +28,23 @@ static void recipe(int i, slot_t *s)
 static void cust_defaults(cust_t *c)
 {
     static const int8_t D[LP_N][LP_NPAR] = {
-        /* lvl sound      len oct ton rng pan spc evo fol snp den */
-        {70, IN_RHODES,   13, 0, 40, 35, -15, 60, 0, 1, 0, 40}, {55, IN_VOICES, 17, 0, 45, 60, 15, 70, 0, 1, 0, 30},
-        {60, IN_BELL,     23, 1, 35, 60, 30, 75, 0, 1, 0, 30},  {65, IN_BASS,   16, -1, 25, 30, 0, 10, 0, 1, 0, 25},
-        {60, IN_THUMP,    12, 0, 35, 30, 0, 12, 0, 1, 1, 40},   {40, IN_HATS,   7, 0, 60, 15, -20, 20, 0, 1, 1, 50}};
+        /* lvl sound      len oct ton spd pan spc evo fol snp den */
+        {70, IN_RHODES,   13, 0, 40, 3, -15, 60, 0, 1, 0, 40}, {55, IN_VOICES, 17, 0, 45, 3, 15, 70, 0, 1, 0, 30},
+        {60, IN_BELL,     23, 1, 35, 3, 30, 75, 0, 1, 0, 30},  {65, IN_BASS,   16, -1, 25, 3, 0, 10, 0, 1, 0, 25},
+        {60, IN_THUMP,    12, 0, 35, 3, 0, 12, 0, 1, 1, 40},   {40, IN_HATS,   7, 0, 60, 3, -20, 20, 0, 1, 1, 50}};
     int l, p;
     memset(c, 0, sizeof *c);
     c->magic = CUST_MAGIC;
-    c->format = 1u;
+    c->format = CUST_FORMAT;
     for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
-            c->lp[l].par[p] = D[l][p];
+            c->lp[l].par[p] = p < LP_ATT ? D[l][p] : EN_INST_ENV[D[l][LP_SOUND]][p - LP_ATT];
 }
 
 static int cust_valid(const cust_t *c)
 {
     int l, p;
-    if (c->magic != CUST_MAGIC || c->format != 1u)
+    if (c->magic != CUST_MAGIC || c->format != CUST_FORMAT)
         return 0;
     for (l = 0; l < LP_N; l++) {
         if (c->lp[l].n > LP_EV)
