@@ -5,7 +5,8 @@
 const char *const EN_INST_NAME[IN_N] = {"Rhodes", "Voices", "Bell", "Bass", "Organ", "Piano", "Pluck", "Thump", "Hats"};
 const lp_info_t EN_LP_INFO[LP_NPAR] = {{0, 100}, {0, IN_N - 1}, {1, LP_LEN_MAX}, {-3, 3}, {0, 100}, {0, 4},
                                        {-50, 50}, {0, 100}, {0, 100}, {0, 1}, {0, 3}, {0, 100},
-                                       {0, 100}, {0, 100}, {0, 100}, {0, 100}};
+                                       {0, 100}, {0, 100}, {0, 100}, {0, 100},
+                                       {0, 100}, {0, 100}, {0, LS_N - 1}, {0, LD_N - 1}};
 /* attack, decay, sustain, release as each instrument comes; Decay and Sustain make it a struck or a held one */
 const int8_t EN_INST_ENV[IN_N][4] = {{57, 73, 80, 63}, {67, 73, 90, 66}, {5, 77, 0, 79}, {27, 67, 85, 49}, {21, 50, 100, 36},
                                      {8, 80, 0, 51}, {0, 67, 0, 49}, {0, 45, 0, 50}, {0, 20, 0, 27}};
@@ -19,8 +20,12 @@ static float env_secs(int p, int v)
                        : p == LP_DEC ? 0.02f * fm_expf((float)v * 0.06908f) : 0.01f * fm_expf((float)v * 0.07601f);
 }
 
+static float lfo_hz(int v) { return 0.02f * fm_expf((float)v * 0.069078f); }      /* 0.02..20 Hz */
+
 void en_lp_text(int p, int v, char *b)
 {
+    static const char *const SHAPE[LS_N] = {"Sine", "Tri", "Square", "Saw", "Random"};
+    static const char *const DEST[LD_N] = {"Pitch", "Filter", "Level", "Pan"};
     static const char *const SNAP[4] = {"Off", "1/16", "1/8", "1/4"};
     static const char *const SPEED[5] = {"1/8", "1/4", "1/2", "x1", "x2"};
     const char *s = 0;
@@ -32,11 +37,32 @@ void en_lp_text(int p, int v, char *b)
         s = SNAP[v & 3];
     else if (p == LP_SPEED)
         s = SPEED[(unsigned)v < 5u ? v : 3];
+    else if (p == LP_LSHAPE)
+        s = SHAPE[(unsigned)v < LS_N ? v : 0];
+    else if (p == LP_LDEST)
+        s = DEST[(unsigned)v < LD_N ? v : 0];
     else if (p == LP_PAN && !v)
         s = "Mid";
     if (s) {
         while ((*b++ = *s++))
             ;
+        return;
+    }
+    if (p == LP_LRATE) {                          /* 0.32Hz, 5.0Hz, 12Hz */
+        int c = (int)(lfo_hz(v) * 100.0f + 0.5f);
+        if (c >= 1000) {
+            b = itoa_s((c + 50) / 100, b);
+        } else {
+            c = c >= 100 ? (c + 5) / 10 * 10 : c;
+            b = itoa_s(c / 100, b);
+            *b++ = '.';
+            *b++ = (char)('0' + c / 10 % 10);
+            if (c < 100)
+                *b++ = (char)('0' + c % 10);
+        }
+        *b++ = 'H';
+        *b++ = 'z';
+        *b = 0;
         return;
     }
     if (p == LP_ATT || p == LP_DEC || p == LP_REL) {     /* 35ms, 1.2s, 12s */
@@ -71,6 +97,8 @@ volatile uint32_t en_lp_edits;
 volatile uint16_t en_lp_pos[LP_N];
 volatile float en_lp_glow[LP_N];
 volatile int8_t en_lp_undo_l = -1;
+volatile uint32_t en_lfo_cyc[LP_N];
+volatile float en_lfo_ph[LP_N];
 
 static lp_t lp[LP_N];
 static int8_t live_par[LP_NPAR] = {70, IN_RHODES, 16, 0, 40, 3, 0, 60, 0, 1, 0, 40, 57, 73, 80, 63};
@@ -146,6 +174,7 @@ static int ev_note(const lp_ev_t *e, int follow, int var)
 #define NVOX 10
 typedef struct {
     float p0, p1, inc, minc, e, arate, dec, sus, rel, idx, idec, ic[4], c1[4], c2[4], amp, ll, lr, m[4];
+    float gl, gr, gs, f1, f2;                   /* with an LFO: the gains as they stand (gl < 0: not yet), its low-pass */
     int32_t left;                               /* a loop's note: ticks to go */
     uint8_t on, inst, src, key, live, note, sung, stage;    /* stage: 0 attack, 1 decay and sustain, 2 let go */
 } vox_t;
@@ -261,6 +290,8 @@ static void vox_on(int src, int n, int vel, int live, int32_t left)
     v->dec = secs_dec(env_secs(LP_DEC, p[LP_DEC]) * track);
     v->sus = (float)p[LP_SUS] * 0.01f;
     v->rel = secs_dec(env_secs(LP_REL, p[LP_REL]));
+    v->gl = -1.0f;
+    v->f1 = v->f2 = 0.0f;
     v->on = 1;
     v->sung = 1;
     if (src < LP_N)
@@ -395,45 +426,122 @@ static void vox_osc(vox_t *v, uint32_t n, float tone)     /* the instrument alon
     v->idx = idx;
 }
 
+/* the loops' LFOs: one a loop, always turning */
+float en_lfo(int shape, uint32_t cyc, float ph)
+{
+    switch (shape) {
+    case LS_TRI: return ph < 0.25f ? 4.0f * ph : ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f;
+    case LS_SQUARE: return ph < 0.5f ? 1.0f : -1.0f;
+    case LS_SAW: return 1.0f - 2.0f * ph;
+    case LS_RANDOM:                             /* a new value each turn */
+        cyc = (cyc ^ cyc >> 15) * 0x2C1B3C6Du + 0x9E3779B9u;
+        cyc = (cyc ^ cyc >> 12) * 0x297A2D39u;
+        return (float)((cyc ^ cyc >> 15) & 0xFFFFu) * (2.0f / 65535.0f) - 1.0f;
+    default: return fm_sinf(FM_TWO_PI * ph);
+    }
+}
+
+/* one voice, n samples from o on; y: its loop's LFO now (at depth 0 it isn't asked) */
+static void vox_part(vox_t *v, uint32_t o, uint32_t n, int depth, float y)
+{
+    const int8_t *p = vpar(v->src);
+    const float d = (float)depth * 0.01f;
+    const int dest = depth ? p[LP_LDEST] : -1;
+    float g = (float)(p[LP_LEVEL] * p[LP_LEVEL]) * 0.0001f * v->amp * IN_GAIN[v->inst];
+    float pan = (float)p[LP_PAN] * 0.02f, gl, gr, gs, tl, tr, ts, il = 0.0f, ir = 0.0f, is = 0.0f, e = v->e, x = 0.0f;
+    uint32_t j;
+    if (dest == LD_PITCH) {                     /* up to an octave each way, the first half fine */
+        const float f = fm_exp2f(d * d * y), inc = v->inc, minc = v->minc;
+        v->inc *= f;
+        v->minc *= f;
+        vox_osc(v, n, (float)p[LP_TONE] * 0.01f);
+        v->inc = v->inst == IN_THUMP ? v->inc / f : inc;
+        v->minc = minc;
+    } else {
+        vox_osc(v, n, (float)p[LP_TONE] * 0.01f);
+    }
+    if (dest == LD_FILTER) {                    /* a low-pass, open at the top of the turn, closing up to six octaves */
+        const float c = 1.0f - fm_expf(-FM_TWO_PI / EN_SR * 10000.0f * fm_exp2f(-3.0f * d * (1.0f - y)));
+        float a = v->f1, b = v->f2;
+        for (j = 0; j < n; j++) {
+            a += c * (vbuf[j] - a);
+            b += c * (a - b);
+            vbuf[j] = b;
+        }
+        v->f1 = fm_flush(a);
+        v->f2 = fm_flush(b);
+    }
+    if (dest == LD_LEVEL)
+        g *= 1.0f - 0.5f * d * (1.0f - y);
+    if (dest == LD_PAN)
+        pan = fm_clampf(pan + d * y, -1.0f, 1.0f);
+    pan = (pan + 1.0f) * (FM_PI / 4.0f);
+    tl = gl = fm_cosf(pan) * 1.4142f * g;
+    tr = gr = fm_sinf(pan) * 1.4142f * g;
+    ts = gs = (float)p[LP_SPACE] * 0.012f * g;
+    if (depth && v->gl >= 0.0f) {               /* gliding from where they stood: no steps, a square's edge no click */
+        const float r = 1.0f / (float)n;
+        il = (tl - v->gl) * r;
+        ir = (tr - v->gr) * r;
+        is = (ts - v->gs) * r;
+        gl = v->gl;
+        gr = v->gr;
+        gs = v->gs;
+    }
+    for (j = 0; j < n; j++) {
+        if (v->stage == 1) {
+            e = v->sus + (e - v->sus) * v->dec;
+        } else if (v->stage == 2) {
+            e *= v->rel;
+        } else if ((e += v->arate) >= 1.0f) {
+            e = 1.0f;
+            v->stage = 1;
+        }
+        x = vbuf[j] * e;
+        gl += il;
+        gr += ir;
+        gs += is;
+        mixl[o + j] += x * gl;
+        mixr[o + j] += x * gr;
+        rsend[o + j] += x * gs;
+        esend[o + j] += x * gs * 0.8f;
+    }
+    v->gl = tl;
+    v->gr = tr;
+    v->gs = ts;
+    v->ll = x * tl;
+    v->lr = x * tr;
+    v->e = e;
+}
+
+#define LFO_SEG 64u                             /* an LFO moves a sound every 1.5 ms */
 static void lp_render(uint32_t n)
 {
     int i, act = 0;
     uint32_t j;
-    for (i = 0; i < LP_N; i++)
+    float hz[LP_N];
+    for (i = 0; i < LP_N; i++) {
         en_lp_glow[i] *= 0.97f;
+        hz[i] = lfo_hz(lp[i].par[LP_LRATE]) * (1.0f / EN_SR);
+    }
     for (i = 0; i < NVOX; i++) {
         vox_t *v = &vox[i];
-        const int8_t *p;
-        float g, a, gl, gr, e, sr, x = 0.0f;
+        int depth;
         if (!v->on)
             continue;
         act++;
-        p = vpar(v->src);
-        vox_osc(v, n, (float)p[LP_TONE] * 0.01f);
-        g = (float)(p[LP_LEVEL] * p[LP_LEVEL]) * 0.0001f * v->amp * IN_GAIN[v->inst];
-        a = ((float)p[LP_PAN] * 0.02f + 1.0f) * (FM_PI / 4.0f);
-        gl = fm_cosf(a) * 1.4142f * g;
-        gr = fm_sinf(a) * 1.4142f * g;
-        sr = (float)p[LP_SPACE] * 0.012f * g;
-        e = v->e;
-        for (j = 0; j < n; j++) {
-            if (v->stage == 1) {
-                e = v->sus + (e - v->sus) * v->dec;
-            } else if (v->stage == 2) {
-                e *= v->rel;
-            } else if ((e += v->arate) >= 1.0f) {
-                e = 1.0f;
-                v->stage = 1;
+        depth = v->src < LP_N ? lp[v->src].par[LP_LDEPTH] : 0;
+        if (!depth) {
+            vox_part(v, 0, n, 0, 0.0f);
+        } else {
+            const int l = v->src;
+            for (j = 0; j < n; j += LFO_SEG) {
+                const uint32_t m = n - j < LFO_SEG ? n - j : LFO_SEG;
+                const float ph = en_lfo_ph[l] + hz[l] * (float)(j + m);
+                const uint32_t w = (uint32_t)ph;
+                vox_part(v, j, m, depth, en_lfo(lp[l].par[LP_LSHAPE], en_lfo_cyc[l] + w, ph - (float)w));
             }
-            x = vbuf[j] * e;
-            mixl[j] += x * gl;
-            mixr[j] += x * gr;
-            rsend[j] += x * sr;
-            esend[j] += x * sr * 0.8f;
         }
-        v->ll = x * gl;
-        v->lr = x * gr;
-        v->e = e;
         if (v->stage && v->e < 0.0006f) {
             vox_off(v);
             v->on = 0;
@@ -448,6 +556,12 @@ static void lp_render(uint32_t n)
         }
     } else {
         lp_dcl = lp_dcr = 0.0f;
+    }
+    for (i = 0; i < LP_N; i++) {
+        const float ph = en_lfo_ph[i] + hz[i] * (float)n;
+        const uint32_t w = (uint32_t)ph;
+        en_lfo_cyc[i] += w;
+        en_lfo_ph[i] = ph - (float)w;
     }
     en_lp_active = (uint8_t)act;
 }
@@ -706,7 +820,7 @@ static void lp_undo(void)
 
 /* ---- commands */
 enum { LX_LOAD, LX_SEL, LX_REC, LX_CLEAR, LX_GROW, LX_UNDO };
-void en_lp_set(int l, int p, int v) { post(C_LP, l << 4 | p, v); }
+void en_lp_set(int l, int p, int v) { post(C_LP, l << 5 | p, v); }
 void en_lp_sel(int l) { post(C_LPX, LX_SEL, l); }
 void en_lp_rec(int on) { post(C_LPX, LX_REC, on); }
 void en_lp_clear(int l) { post(C_LPX, LX_CLEAR, l); }
@@ -794,7 +908,7 @@ static void lp_cmd(int a, int b)
 
 static void lp_param(int a, int v)
 {
-    int l = a >> 4, p = a & 15;
+    int l = a >> 5, p = a & 31;
     int8_t *q;
     if (l > LP_LIVE || p >= LP_NPAR)
         return;

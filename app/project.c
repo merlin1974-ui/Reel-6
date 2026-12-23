@@ -24,6 +24,8 @@ static void recipe(int i, slot_t *s)
         s->par[P_PAD] = s->par[P_BELLS] = s->par[P_BASS] = s->par[P_PULSE] = 0;
 }
 
+static const int8_t LFO0[4] = {50, 0, LS_SINE, LD_PITCH};   /* an LFO at first: depth 0, nothing moves */
+
 /* a custom piece at first: six empty loops of unequal length, an instrument each */
 static void cust_defaults(cust_t *c)
 {
@@ -38,7 +40,7 @@ static void cust_defaults(cust_t *c)
     c->format = CUST_FORMAT;
     for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
-            c->lp[l].par[p] = p < LP_ATT ? D[l][p] : EN_INST_ENV[D[l][LP_SOUND]][p - LP_ATT];
+            c->lp[l].par[p] = p < LP_ATT ? D[l][p] : p <= LP_REL ? EN_INST_ENV[D[l][LP_SOUND]][p - LP_ATT] : LFO0[p - LP_LRATE];
 }
 
 static int cust_valid(const cust_t *c)
@@ -59,9 +61,36 @@ static int cust_valid(const cust_t *c)
     return 1;
 }
 
+/* format 2, as loaded: each loop without its last four settings. Spread out in place, the last loop first */
+#define CUST2_PAR 16
+#define CUST2_LP (sizeof(lp_t) - LP_NPAR + CUST2_PAR)
+#define CUST2_SIZE (sizeof(cust_t) - LP_N * (LP_NPAR - CUST2_PAR))
+static void cust_from2(cust_t *c)
+{
+    uint8_t *b = (uint8_t *)c->lp;
+    int l;
+    uint32_t i;
+    for (l = LP_N - 1; l >= 0; l--) {
+        const uint8_t *from = b + (uint32_t)l * CUST2_LP;
+        uint8_t *to = b + (uint32_t)l * sizeof(lp_t);
+        for (i = CUST2_LP - CUST2_PAR; i-- > 0;)
+            to[LP_NPAR + i] = from[CUST2_PAR + i];
+        for (i = CUST2_PAR; i-- > 0;)
+            to[i] = from[i];
+        for (i = 0; i < 4; i++)
+            to[LP_LRATE + i] = (uint8_t)LFO0[i];
+    }
+    c->format = CUST_FORMAT;
+}
+
 static void cust_load(int c)
 {
-    if (plat_store_load(OBJ_CUST0 + (uint32_t)c, &cust[c], sizeof cust[c]) != (int)sizeof cust[c] || !cust_valid(&cust[c]))
+    int n = plat_store_load(OBJ_CUST0 + (uint32_t)c, &cust[c], sizeof cust[c]);
+    if (n == (int)CUST2_SIZE && cust[c].magic == CUST_MAGIC && cust[c].format == 2u) {
+        cust_from2(&cust[c]);
+        n = (int)sizeof cust[c];
+    }
+    if (n != (int)sizeof cust[c] || !cust_valid(&cust[c]))
         cust_defaults(&cust[c]);
     cust_dirty &= (uint8_t)~(1u << c);
 }

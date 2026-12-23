@@ -15,9 +15,9 @@
 #include "fastmath.h"
 
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_ENV, NVIEWS };   /* V_ENV: custom pieces only */
-static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", ""};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_ENV};
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_ENV, V_LFO, NVIEWS };   /* V_ENV, V_LFO: custom pieces only */
+static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "", ""};
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_ENV, B_LFO};
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LP = 40, K_LEDS = 100, K_CPU, K_NONE };   /* K_LP + LP_*: the selected loop's setting (loops.h) */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
@@ -29,6 +29,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {K_NONE, K_NONE, K_NONE, K_NONE},
+    {K_NONE, K_NONE, K_NONE, K_NONE},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -39,9 +40,10 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
     {"", "", "", ""},
+    {"", "", "", ""},
 };
-/* a custom piece: the layers' buttons open the selected loop's pages (ENV two: again for the envelope), and one with AMB-1's own four layers */
-static const char *const VIEW_NAME_C[NVIEWS] = {"Garden", "Loop", "Tone", "Take", "Layers", "Space", "Setup", "Envelope"};
+/* a custom piece: the layers' buttons open the selected loop's pages (ENV and LFO two each: again for the envelope, the LFO), and one with AMB-1's own four layers */
+static const char *const VIEW_NAME_C[NVIEWS] = {"Garden", "Loop", "Tone", "Take", "Layers", "Space", "Setup", "Envelope", "LFO"};
 static const uint8_t VIEW_KNOB_C[NVIEWS][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {K_LP + LP_LEVEL, K_LP + LP_SOUND, K_LP + LP_LEN, K_LP + LP_OCT},
@@ -51,6 +53,7 @@ static const uint8_t VIEW_KNOB_C[NVIEWS][4] = {
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {K_LP + LP_ATT, K_LP + LP_DEC, K_LP + LP_SUS, K_LP + LP_REL},
+    {K_LP + LP_LRATE, K_LP + LP_LDEPTH, K_LP + LP_LSHAPE, K_LP + LP_LDEST},
 };
 static const char *const KNOB_LABEL_C[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -61,9 +64,10 @@ static const char *const KNOB_LABEL_C[NVIEWS][4] = {
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
     {"Attack", "Decay", "Sustain", "Release"},
+    {"Rate", "Depth", "Shape", "Target"},
 };
 /* the pages in SELECT's order */
-static const uint8_t VIEW_ORDER_C[NVIEWS] = {V_GARDEN, V_PAD, V_ENV, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP};
+static const uint8_t VIEW_ORDER_C[NVIEWS] = {V_GARDEN, V_PAD, V_ENV, V_BELLS, V_BASS, V_LFO, V_PULSE, V_SPACE, V_SETUP};
 static int nviews(void) { return is_custom() ? NVIEWS : V_ENV; }
 static int view_at(int i) { return is_custom() ? VIEW_ORDER_C[i] : i; }
 static int view_place(int v)
@@ -444,8 +448,8 @@ static void set_piece(int i)                    /* the piece playing kept as it 
     keys_up();
     project_piece(i);
     project_apply();
-    if (ui.view == V_ENV && !is_custom())        /* (a page only custom pieces have) */
-        ui.view = V_PAD;
+    if (ui.view >= V_ENV && !is_custom())        /* (pages only custom pieces have) */
+        ui.view = ui.view == V_ENV ? V_PAD : V_BASS;
     en_seed(plat_ms());
     en_regrow();
     say_as("PIECE", piece_name(proj.piece), 0);
@@ -524,7 +528,9 @@ static void button(int b)
     int v;
     for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
         if (VIEW_BTN[v] == b) {
-            set_view(is_custom() && v == V_PAD && ui.view == V_PAD ? V_ENV : v);
+            if (is_custom() && v == ui.view && (v == V_PAD || v == V_BASS))
+                v = v == V_PAD ? V_ENV : V_LFO;  /* again: the button's other page */
+            set_view(v);
             return;
         }
     switch (b) {
@@ -1118,7 +1124,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case B_HOME: L("HOLD, AND PRESS EDIT: KEYS"); L("OCT-: UNDO  OCT+: GROW"); L("SAVE: CLEAR  REC: FREEZE"); L("SELECT: TEMPO  ALGO: MODE"); return n;
         case B_ENV: L("THE LOOP: LEVEL, SOUND,"); L("BEATS, OCTAVE"); L("AGAIN: ITS ENVELOPE"); return n;
         case B_ARP: L("THE LOOP'S TONE"); L("TONE, SPEED, PAN, SPACE"); return n;
-        case B_LFO: L("THE LOOP'S TAKE"); L("EVOLVE, NOTES, SNAP,"); L("DENSITY"); return n;
+        case B_LFO: L("THE LOOP'S TAKE"); L("EVOLVE, NOTES, SNAP,"); L("DENSITY"); L("AGAIN: ITS LFO"); return n;
         case B_SEQ: L("AMB-1'S OWN LAYERS"); L("PAD, BELLS, BASS, PULSE"); return n;
         case B_REC: L("RECORDS THE KEYS"); L(" INTO THE LOOP"); L("AGAIN: DONE"); return n;
         case B_OCTDN: L("THE KEYS AN OCTAVE DOWN"); L("WITH HOME: UNDO"); L("WITH OCT+, 5 S: UPDATE MODE"); return n;
@@ -1202,6 +1208,56 @@ static void draw_env(void)
         }
     }
     cv_rect(8, 136, 224, 1, K_LINE);
+}
+
+/* the LFO page: the selected loop's wave as deep as it goes, and where it is now */
+#define LFO_W 216
+static int lfo_turns(void) { return cust_now()->lp[ui.loop].par[LP_LSHAPE] == LS_RANDOM ? 8 : 2; }   /* across the screen */
+static int32_t lfo_x(void)
+{
+    const uint32_t w = (uint32_t)lfo_turns();
+    return (int32_t)(((float)(en_lfo_cyc[ui.loop] % w) + en_lfo_ph[ui.loop]) * (float)LFO_W / (float)w);
+}
+
+static uint32_t page_sig(uint32_t h)             /* what the Envelope and the LFO page show */
+{
+    const int8_t *q = &cust_now()->lp[ui.loop].par[ui.view == V_ENV ? LP_ATT : LP_LRATE];
+    int i;
+    for (i = 0; i < 4; i++)
+        h = hash(h, (uint32_t)q[i]);
+    h = hash(h, ui.loop | (uint32_t)cust_now()->lp[ui.loop].par[LP_SOUND] << 4 | (uint32_t)ui.view << 8);
+    if (ui.view == V_LFO)
+        return hash(h, (uint32_t)lfo_x() | (en_lfo_cyc[ui.loop] / (uint32_t)lfo_turns()) << 8);
+    return hash(h, plat_ms() < ui.touch_until ? (uint32_t)ui.touched : 9u);
+}
+
+static void draw_lfo(void)
+{
+    const int8_t *q = cust_now()->lp[ui.loop].par;
+    const int turns = lfo_turns(), depth = q[LP_LDEPTH];
+    const uint32_t c0 = en_lfo_cyc[ui.loop] / (uint32_t)turns * (uint32_t)turns;
+    const float amp = (float)depth * 0.46f;
+    char t[12] = "1";
+    int32_t x, y, last = 0, dot = lfo_x(), dy = 0;
+    t[0] = (char)('1' + ui.loop);
+    x = cv_text(8, 2, &FONT_B, t, K_ACC);
+    x = cv_text(x + 6, 2, &FONT_B, EN_INST_NAME[q[LP_SOUND]], K_TEXT);
+    en_lp_text(LP_LDEST, q[LP_LDEST], t);
+    cv_text(x + 10, 4, &FONT_XS, depth ? t : "off: turn up Depth", K_DIM);
+    cv_rect(12, 82, LFO_W, 1, K_LINE);
+    for (x = 0; x < LFO_W; x++) {
+        const float u = ((float)x + 0.5f) * (float)turns / (float)LFO_W;
+        const uint32_t k = (uint32_t)u;
+        int32_t a, b;
+        y = 82 - (int32_t)(en_lfo(q[LP_LSHAPE], c0 + k, u - (float)k) * amp + 50.5f) + 50;
+        a = !x || y < last ? y : last;
+        b = !x || y > last ? y : last;
+        cv_rect(12 + x, a - 1, 1, b - a + 3, x <= dot ? K_ACC : K_PAD);
+        if (x <= dot)
+            dy = y;
+        last = y;
+    }
+    cv_disc(12 + dot, dy, 5, K_ACC);
 }
 
 static void draw_loops(void)
@@ -1290,13 +1346,7 @@ static void draw_main(void)
     for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)proj.par[i]);
     if (is_custom())
-        h = ui.view != V_ENV ? loops_sig(h)
-                             : hash(hash(hash(h, (uint32_t)cust_now()->lp[ui.loop].par[LP_ATT] |
-                                                    (uint32_t)cust_now()->lp[ui.loop].par[LP_DEC] << 8 |
-                                                    (uint32_t)cust_now()->lp[ui.loop].par[LP_SUS] << 16 |
-                                                    (uint32_t)cust_now()->lp[ui.loop].par[LP_REL] << 24),
-                                         ui.loop | (uint32_t)cust_now()->lp[ui.loop].par[LP_SOUND] << 4 | 0x100u),
-                                    plat_ms() < ui.touch_until ? (uint32_t)ui.touched : 9u);
+        h = ui.view < V_ENV ? loops_sig(h) : page_sig(h);
     else if (keys_play())
         h = hash(h, 0x4B455953u);
     if (h == ui.sig[1])
@@ -1314,6 +1364,8 @@ static void draw_main(void)
     if (is_custom()) {
         if (ui.view == V_ENV)
             draw_env();
+        else if (ui.view == V_LFO)
+            draw_lfo();
         else
             draw_loops();
         cv_blit(0, MAIN_Y);

@@ -50,7 +50,7 @@ static lp_t L[LP_N];
 static void fresh(void)
 {
     int l, p;
-    static const int8_t D[LP_NPAR] = {70, IN_PIANO, 4, 0, 40, 3, 0, 0, 0, 1, 0, 40, 8, 80, 0, 51};
+    static const int8_t D[LP_NPAR] = {70, IN_PIANO, 4, 0, 40, 3, 0, 0, 0, 1, 0, 40, 8, 80, 0, 51, 50, 0, 0, 0};
     memset(L, 0, sizeof L);
     for (l = 0; l < LP_N; l++)
         for (p = 0; p < LP_NPAR; p++)
@@ -204,6 +204,35 @@ int main(void)
             }
         for (i = 0; i < 4; i++) en_lp_set(0, LP_ATT + i, EN_INST_ENV[IN_VOICES][i]);
     }
+    /* the LFO: level swings, pitch and filter move it, pan goes side to side; every shape and target bounded, no jumps */
+    {
+        int d, sh, inst;
+        double lo = 9, hi = 0, L0, R0, side = 0;
+        fresh(); en_lp_load(L); en_lp_sel(0); run(1.0);
+        en_lp_set(0, LP_SOUND, IN_ORGAN); en_lp_set(0, LP_SUS, 100); en_lp_set(0, LP_ATT, 10); en_lp_set(0, LP_REL, 20);
+        en_lp_set(0, LP_LRATE, 57); en_lp_set(0, LP_LDEPTH, 100); en_lp_set(0, LP_LDEST, LD_LEVEL);   /* ~1 Hz */
+        en_note(57, 100); run(0.5);
+        for (i = 0; i < 40; i++) { meter(); run(0.05); lo = rms() < lo ? rms() : lo; hi = rms() > hi ? rms() : hi; }
+        CHECK(lo < 0.15 * hi, "tremolo %f %f", lo, hi);
+        en_lp_set(0, LP_LDEST, LD_PAN);
+        for (i = 0; i < 400; i++) {
+            int k; L0 = R0 = 0; run(0.001);
+            for (k = 0; k < 512; k += 2) { L0 += fabs((double)buf[k]); R0 += fabs((double)buf[k + 1]); }
+            side = fabs(L0 - R0) / (L0 + R0 + 1) > side ? fabs(L0 - R0) / (L0 + R0 + 1) : side;
+        }
+        CHECK(side > 0.9, "pan %f", side);
+        en_note(57, 0); run(1.0);
+        for (inst = 0; inst < IN_N; inst++)
+            for (d = 0; d < LD_N; d++)
+                for (sh = 0; sh < LS_N; sh++) {
+                    en_lp_set(0, LP_SOUND, inst); en_lp_set(0, LP_LDEST, d); en_lp_set(0, LP_LSHAPE, sh);
+                    en_lp_set(0, LP_LRATE, sh & 1 ? 100 : 70); en_lp_set(0, LP_OCT, sh == 2 ? 3 : sh == 3 ? -3 : 0);
+                    en_note(76, 127); meter(); run(0.6); en_note(76, 0); run(0.6);
+                    CHECK(peak < 0.95 && peak > 0.0005, "LFO %d %d %d peak %f", inst, d, sh, peak);
+                }
+        for (sh = 0; sh < LS_N; sh++)
+            for (i = 0; i < 1000; i++) { float y = en_lfo(sh, (uint32_t)i * 7u, (float)i * 0.001f); CHECK(y >= -1.001f && y <= 1.001f, "range"); }
+    }
     /* 1 beat a minute: notes 0.2 s apart stay apart, and the loop's lap is the right length; back up, no old pulse to sit out */
     fresh(); L[0].par[LP_LEN] = 1; L[0].par[LP_FOLLOW] = 0;
     en_set(P_TEMPO, 1); en_lp_load(L); en_play(0); run(0.1); en_lp_rec(1); run(1.0);
@@ -229,12 +258,15 @@ int main(void)
     CHECK(peak <= 1.0, "peak %f", peak);
     {   /* the load, against the heaviest piece (host time) */
         clock_t t0 = clock(); double c1, c2; int16_t par[P_NPARAMS]; uint16_t pool; int p;
+        double c3;
         run(20.0); c1 = (double)(clock() - t0);
+        en_lp_set(0, LP_LDEPTH, 50); en_lp_set(0, LP_LDEST, LD_FILTER);
+        t0 = clock(); run(20.0); c3 = (double)(clock() - t0);
         en_panic(); en_lp_load(0); en_piece(2, par, &pool);
         for (p = 0; p < P_NPARAMS; p++) en_set(p, par[p]);
         en_play(1); run(5.0);
         t0 = clock(); run(20.0); c2 = (double)(clock() - t0);
-        printf("  load: ten Voices held %.2f x the piece Voices\n", c1 / c2);
+        printf("  load: ten Voices held %.2f x the piece Voices, with an LFO %.2f x\n", c1 / c2, c3 / c2);
     }
     for (i = 0; i < 20; i++) en_note(50 + i, 0);
     printf(fails ? "loops: %d FAILED\n" : "loops: ok\n", fails);

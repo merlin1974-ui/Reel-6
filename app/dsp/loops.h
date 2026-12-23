@@ -21,12 +21,17 @@
 enum { IN_RHODES, IN_VOICES, IN_BELL, IN_BASS, IN_ORGAN, IN_PIANO, IN_PLUCK, IN_THUMP, IN_HATS, IN_N };
 extern const char *const EN_INST_NAME[IN_N];
 
+/* an LFO's shapes, and what it moves */
+enum { LS_SINE, LS_TRI, LS_SQUARE, LS_SAW, LS_RANDOM, LS_N };
+enum { LD_PITCH, LD_FILTER, LD_LEVEL, LD_PAN, LD_N };
+
 /* a loop's settings */
 enum {
     LP_LEVEL, LP_SOUND, LP_LEN, LP_OCT,           /* Loop page */
     LP_TONE, LP_SPEED, LP_PAN, LP_SPACE,           /* Tone page */
     LP_EVOLVE, LP_FOLLOW, LP_SNAP, LP_DENS,       /* Take page */
     LP_ATT, LP_DEC, LP_SUS, LP_REL,               /* Envelope page */
+    LP_LRATE, LP_LDEPTH, LP_LSHAPE, LP_LDEST,     /* LFO page */
     LP_NPAR
 };
 typedef struct {
@@ -65,5 +70,8 @@ extern volatile uint8_t en_lp_full;               /* counts notes that found no 
 extern volatile uint32_t en_lp_edits;             /* moves when a loop's notes do */
 extern volatile uint16_t en_lp_pos[LP_N];         /* ticks */
 extern volatile float en_lp_glow[LP_N];
+extern volatile uint32_t en_lfo_cyc[LP_N];        /* each loop's LFO: turns so far, and where in this one */
+extern volatile float en_lfo_ph[LP_N];
+float en_lfo(int shape, uint32_t cyc, float ph);  /* its value there, -1..1 */
 extern volatile int8_t en_lp_undo_l;              /* the loop an undo would touch, -1 none */
 const lp_t *en_lp(int l);                         /* to draw from */

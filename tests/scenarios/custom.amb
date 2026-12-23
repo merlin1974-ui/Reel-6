@@ -188,3 +188,46 @@ tap HOME
 wait 3000
 spin K1 -200
 expect par18 1
+# LFO again: the loop's LFO, off until Depth is turned up
+turn PRESET 8 60
+expect piece 8
+tap LFO
+expect view 3
+tap LFO
+expect view 8
+expect lp0.17 0
+wait 100
+shot lfo_off.png
+wait 3000
+spin K2 60
+expect lp0.17 60
+wait 800
+shot lfo_sine.png
+turn K3 4
+turn K4 1
+expect lp0.18 4
+expect lp0.19 1
+wait 2500
+shot lfo_random.png
+turn SELECT -1
+expect view 3
+turn SELECT 2
+expect view 4
+turn SELECT -1
+expect view 8
+turn PRESET -1
+expect view 3
+turn PRESET 1
+# loops saved by 0.2 come through, their LFOs off
+storecust2
+reboot
+wait 300
+turn PRESET 8 60
+turn PRESET 1
+turn PRESET -1
+expect takenotes0 3
+expect takenotes2 >0
+expect lp0.8 60
+expect lp5.1 8
+expect lp0.16 50
+expect lp0.17 0

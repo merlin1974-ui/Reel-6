@@ -31,6 +31,7 @@ length in beats, so the loops drift against each other.
 | ENV again: Envelope | Attack, Decay, Sustain, Release, with the shape drawn |
 | ARP: Tone | Tone, Speed, Pan, Space |
 | LFO: Take | Evolve, Notes, Snap, Density |
+| LFO again: LFO | Rate, Depth, Shape, Target, with the wave drawn |
 | SEQ: Layers | AMB-1's own Pad, Bells, Bass and Pulse, under your loops. They start at 0 |
 
 - **Sound:** Rhodes, Voices, Bell, Bass, Organ, Piano, Pluck, Thump, Hats. A loop holds notes, not audio, so you can change
@@ -38,6 +39,9 @@ length in beats, so the loops drift against each other.
 - **Envelope:** each loop has its own. Attack goes from 2 ms to 10 s, Decay from 20 ms to 20 s, Release from 10 ms to 20 s.
   With Sustain at 0 a held note dies away. A change is heard from the next note. Choosing another Sound loads that
   instrument's own envelope.
+- **LFO:** each loop has its own, always turning, from 0.02 to 20 times a second. Depth 0 is off. Shapes: Sine, Tri, Square,
+  Saw, Random (a new value each turn). Targets: Pitch (up to an octave each way), Filter (a low-pass that closes and opens),
+  Level (tremolo) and Pan. It moves notes already sounding, the loop's and the keys'.
 - **Speed:** the loop at 1/8, 1/4, 1/2, 1 or 2 times the piece's tempo.
 - **Tempo:** (HOME page) 1 to 120 beats a minute, one for the whole piece.
 - **Space:** how much goes to the echo and the reverb.

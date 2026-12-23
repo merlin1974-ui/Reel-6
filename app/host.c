@@ -5,7 +5,7 @@
  *
  * AMB-1's checks: playing frozen view piece pool dirty sixteenths ext pad_level bass_level chordroot chordN loopnotes
  * parN battery (fm1-base's own: store_writes clocks_out midi_out peak_db_max peak_db_min). And the loops': keys loop recording
- * voices takenotesN lpL.P. Its command: battery N (the
+ * voices takenotesN lpL.P. Its commands: storecust2, battery N (the
  * battery read as N, plat.h's plat_battery: -1..4; "battery off" the simulator's own, full). */
 
 int app_expect(const char *what, int *got)
@@ -66,6 +66,18 @@ int app_expect(const char *what, int *got)
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
 {
     (void)b, (void)c, (void)d;
+    if (!strcmp(cmd, "storecust2")) {            /* storecust2: custom piece 1 saved as 0.2 wrote it (format 2) */
+        static uint8_t old[sizeof(cust_t)];
+        uint32_t l, f = 2u, z = CUST2_LP;
+        memcpy(old, &cust[0], 8);
+        memcpy(old + 4, &f, 4);
+        for (l = 0; l < LP_N; l++) {
+            memcpy(old + 8 + l * z, &cust[0].lp[l], CUST2_PAR);
+            memcpy(old + 8 + l * z + CUST2_PAR, (const uint8_t *)&cust[0].lp[l] + LP_NPAR, z - CUST2_PAR);
+        }
+        plat_store_save(OBJ_CUST0, old, CUST2_SIZE);
+        return 1;
+    }
     if (!strcmp(cmd, "battery")) {               /* battery N: plat_battery as N (-1..4), "battery off" its own */
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
