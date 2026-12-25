@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
 # REEL-6's release: a tag vX.Y is built from source by the shared FM-1 builder, signed with build provenance, checked,
-# and published. After AMB-1's own release.yml (charlesvestal/fm1-amb).
+# and published. The tag can be pushed, or made on GitHub's "new release" page. After AMB-1's own release.yml (charlesvestal/fm1-amb).
 name: Release REEL-6
 
 on:
   push:
     tags: ['v[0-9]*']
+  workflow_dispatch:       # a dry run: builds, tests and signs a development package, releases nothing
 
 permissions:
   contents: read
@@ -20,7 +21,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: A draft, never over a public release
+      - name: The release, never over one that has its package
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -28,8 +30,9 @@ jobs:
           set -euo pipefail
           version=${GITHUB_REF_NAME#v}
           [[ "$version" =~ ^[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?$ ]]
-          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
-            [[ "$draft" == true ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
+          if state=$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets \
+              --jq 'if .isDraft or (.assets | length) == 0 then "open" else "done" end'); then
+            [[ "$state" == open ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "REEL-6 $version" --generate-notes
           fi
@@ -47,12 +50,17 @@ jobs:
         set -euo pipefail
         git submodule update --init --recursive     # the builder checks out without fm1-base (base/)
         sudo apt-get install -y -qq libfribidi0     # the fonts' OpenType features (Pillow's raqm)
-        version=${GITHUB_REF_NAME#v}
-        ./build.sh --release "$version"
         mkdir -p build/release-assets
-        cp "app/build/reel-$version.fwsc" build/release-assets/
+        if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          version=${GITHUB_REF_NAME#v}
+          ./build.sh --release "$version"
+          cp "app/build/reel-$version.fwsc" build/release-assets/
+          cp "app/build/reel-$version.fwsc" app/build/reel.fwsc    # the tests check the update path against it
+        else
+          ./build.sh
+          cp app/build/reel.fwsc build/release-assets/
+        fi
         cp app/build/firmware.json build/release-assets/
-        cp "app/build/reel-$version.fwsc" app/build/reel.fwsc    # the tests check the update path against it
       test: sh tests/run_tests.sh
       packages: build/release-assets/*
 
@@ -79,7 +87,8 @@ jobs:
               --signer-workflow zvenson/fm1-build/.github/workflows/build.yml \
               --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
           done
-      - name: Publish the draft
+      - name: Publish it
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -81,7 +81,7 @@ firmware back from a Mac.
 ## Publishing a release
 
 1. Set the default version in `.github/workflows/build.yml` and push to `main`: that updates the web installer and emulator.
-2. Push a tag: `git tag vX.Y && git push origin vX.Y`. `.github/workflows/release.yml` has the shared FM-1 builder
+2. Push a tag (`git tag vX.Y && git push origin vX.Y`), or make it with a new release on GitHub. `.github/workflows/release.yml` has the shared FM-1 builder
    ([`zvenson/fm1-build` at `v1`](https://github.com/zvenson/fm1-build/tree/v1)) build, test and sign `reel-X.Y.fwsc`, checks the
    signature, then publishes the release. A published release is never rebuilt: a new build needs a new tag.
 
