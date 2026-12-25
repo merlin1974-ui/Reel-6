@@ -1,8 +1,8 @@
 # REEL-6 for the M-VAVE FM-1
 
 REEL-6 is a fork of [AMB-1](https://github.com/charlesvestal/fm1-amb), Charles Vestal's generative ambient machine for the
-M-VAVE FM-1. It keeps AMB-1's eight pieces as they are and adds keys you can play, tape loops you make yourself, 23 more
-sounds, and a sound designer. REEL-6 is a working title, and this is experimental firmware.
+M-VAVE FM-1. It keeps AMB-1's eight pieces as they are and adds keys you can play, tape loops you make yourself, 18 more
+sounds, and a designer for eight of your own. REEL-6 is a working title, and this is experimental firmware.
 
 - **Try it in your browser** (no FM-1 needed): <https://merlin1974-ui.github.io/Reel-6/emu/>
 - **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://merlin1974-ui.github.io/Reel-6/install/>
