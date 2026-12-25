@@ -7,6 +7,9 @@ name: Build REEL-6
 on:
   push:
     branches: [main]
+  workflow_run:            # after a release: the install page takes the signed package
+    workflows: ["Release REEL-6"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       version:
@@ -64,10 +67,18 @@ jobs:
           sh tests/run_tests.sh
 
       - name: The page
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           sh build.sh --web --release "$VERSION"
-          "$PYTHON" base/tools/make_site.py app "app/build/reel-$VERSION.fwsc" "$VERSION" site-out
+          # the installer gives out the release's own signed file, when this version is released
+          pkg="app/build/reel-$VERSION.fwsc"
+          if gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "reel-$VERSION.fwsc" --dir released; then
+            pkg="released/reel-$VERSION.fwsc"
+          fi
+          echo "the page's package: $(sha256sum "$pkg")"
+          "$PYTHON" base/tools/make_site.py app "$pkg" "$VERSION" site-out
           sed 's#href="fonts/fonts.css"#href="../fonts/fonts.css"#' web/reel/emulator-page.html > site-out/emu/index.html
 
       - uses: actions/upload-artifact@v4
