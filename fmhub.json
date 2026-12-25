@@ -10,5 +10,6 @@
   "cheat": "https://github.com/merlin1974-ui/Reel-6/blob/main/docs/CUSTOM.md",
   "image": "docs/img/reel6/card.png",
   "color": "#6FB1F0",
-  "sounds": "none"
+  "sounds": "none",
+  "verify": "hub-c9d24a3a"
 }
