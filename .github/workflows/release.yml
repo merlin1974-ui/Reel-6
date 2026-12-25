@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MPL-2.0
+# REEL-6's release: a tag vX.Y is built from source by the shared FM-1 builder, signed with build provenance, checked,
+# and published. After AMB-1's own release.yml (charlesvestal/fm1-amb).
+name: Release REEL-6
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reel-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: A draft, never over a public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          [[ "$version" =~ ^[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?$ ]]
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            [[ "$draft" == true ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "REEL-6 $version" --generate-notes
+          fi
+
+  firmware:
+    needs: prepare
+    # The Firmware Hub recognises signatures from this reviewed builder tag only
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      build: |
+        set -euo pipefail
+        git submodule update --init --recursive     # the builder checks out without fm1-base (base/)
+        sudo apt-get install -y -qq libfribidi0     # the fonts' OpenType features (Pillow's raqm)
+        version=${GITHUB_REF_NAME#v}
+        ./build.sh --release "$version"
+        mkdir -p build/release-assets
+        cp "app/build/reel-$version.fwsc" build/release-assets/
+        cp app/build/firmware.json build/release-assets/
+        cp "app/build/reel-$version.fwsc" app/build/reel.fwsc    # the tests check the update path against it
+      test: sh tests/run_tests.sh
+      packages: build/release-assets/*
+
+  verify:
+    needs: firmware
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: build/attested
+      - name: The checksums and the signatures
+        working-directory: build/attested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          for f in build/release-assets/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow zvenson/fm1-build/.github/workflows/build.yml \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          done
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

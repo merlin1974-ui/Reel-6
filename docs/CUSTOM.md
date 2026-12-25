@@ -109,6 +109,5 @@ again for each of three pages. Changes are heard at once, on notes already sound
 
 ## Not done yet
 
-- It has not run on an FM-1. The CPU load there has not been measured.
-- The package ID in `app/fm1.toml` (FM-1_66) is a guess at a free number.
-- The words file and links for the screen reader are still AMB-1's.
+- Its CPU load on an FM-1 has not been measured.
+- The screen reader's words are AMB-1's: the new pages have no words of their own yet.

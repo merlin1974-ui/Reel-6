@@ -1,0 +1,14 @@
+{
+  "what": "An ambient machine that plays itself, with keys you can also play. Four custom pieces hold six tape loops each: record or grow them, then give each its own sound, envelope, LFO and speed. 24 built-in sounds, 8 you design. Based on AMB-1 by Charles Vestal.",
+  "displayname": "REEL-6",
+  "author": "Matt Franck",
+  "kinds": [
+    "synth",
+    "groove"
+  ],
+  "play": "https://merlin1974-ui.github.io/Reel-6/emu/",
+  "cheat": "https://github.com/merlin1974-ui/Reel-6/blob/main/docs/CUSTOM.md",
+  "image": "docs/img/reel6/card.png",
+  "color": "#6FB1F0",
+  "sounds": "none"
+}

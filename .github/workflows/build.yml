@@ -11,7 +11,7 @@ on:
     inputs:
       version:
         description: Version (X.Y)
-        default: "0.6"
+        default: "0.7"
 
 permissions:
   contents: read
@@ -24,17 +24,11 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      VERSION: ${{ inputs.version || '0.6' }}
+      VERSION: ${{ inputs.version || '0.7' }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: fm1-base and felucca-bsp, at the commits this was written on
-        run: |
-          set -euo pipefail
-          rm -rf base
-          git clone -q https://github.com/charlesvestal/fm1-base base
-          git -C base checkout -q 97bb325e54d1f5a2187228956a350a2416f1c9f7
-          git -C base submodule update --init --recursive -q
+        with:
+          submodules: recursive       # fm1-base (base/) and its felucca-bsp, at the commits linked here
 
       - name: The compiler (JieLi's, checked against fm1-base's pinned SHA-256) and the tools
         run: |

@@ -2,13 +2,19 @@
 
 REEL-6 is a fork of [AMB-1](https://github.com/charlesvestal/fm1-amb), Charles Vestal's generative ambient machine for the
 M-VAVE FM-1. It keeps AMB-1's eight pieces as they are and adds keys you can play, tape loops you make yourself, 18 more
-sounds, and a designer for eight of your own. REEL-6 is a working title, and this is experimental firmware.
+sounds, and a designer for eight of your own. The changes are by Matt Franck. It is experimental firmware.
 
 - **Try it in your browser** (no FM-1 needed): <https://merlin1974-ui.github.io/Reel-6/emu/>
 - **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://merlin1974-ui.github.io/Reel-6/install/>
 - **Read how the new parts work**: [docs/CUSTOM.md](docs/CUSTOM.md). For the eight original pieces, see [AMB-1's manual](docs/MANUAL.md).
 
 Installing it is at your own risk. The install page can also put M-VAVE's own firmware back.
+
+**Back up first.** REEL-6 can't read projects saved by other firmwares, AMB-1 included, and saving in REEL-6 may overwrite them
+on the FM-1. The same can happen to REEL-6's projects when you install something else.
+
+Releases are on the [releases page](https://github.com/merlin1974-ui/Reel-6/releases). Each `.fwsc` there is built and signed on
+GitHub from the tagged source.
 
 ![A custom piece: six tape loops, each with its own instrument and length](docs/img/reel6/loops.png)
 
@@ -88,17 +94,18 @@ filter with a sweep. The screen draws the waveform and the filter as you turn.
 |---|---|---|
 | ![The Osc page with a saw wave](docs/img/reel6/user-osc.png) | ![The Mix page with FM bending the wave](docs/img/reel6/user-mix.png) | ![The Filter page with its curve and where the sweep starts](docs/img/reel6/user-filter.png) |
 
-## Not tested yet
+## What has been tested
 
-These screenshots come from the simulator, which runs the firmware's own code. As of 0.6 nobody has reported it running on a
-real FM-1, and its CPU load there has not been measured. The other open points are at the end of
+Version 0.6 was installed on a real FM-1 over another custom firmware, and it runs well there. Its CPU load there has not been
+measured. The screenshots here come from the simulator, which runs the firmware's own code. The other open points are at the end of
 [docs/CUSTOM.md](docs/CUSTOM.md).
 
 ## Building and testing
 
 Each push to `main` builds the firmware on GitHub, tests it and updates the install page
-([build.yml](.github/workflows/build.yml)). REEL-6 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base), which
-that build fetches at a fixed commit. To build it yourself, put fm1-base in `base/` the same way, and see
+([build.yml](.github/workflows/build.yml)). A tag such as `v0.7` makes a signed release
+([release.yml](.github/workflows/release.yml)). REEL-6 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base), a git
+submodule in `base/`: clone with `--recursive`, and see
 [BUILDING.md](BUILDING.md) for the toolchain:
 
 ```

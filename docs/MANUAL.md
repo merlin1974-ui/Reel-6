@@ -1,5 +1,8 @@
 # AMB-1
 
+> This is the manual of AMB-1 by Charles Vestal, which REEL-6 is made from. Its eight pieces work the same in REEL-6. For what
+> REEL-6 adds, see [CUSTOM.md](https://github.com/merlin1974-ui/Reel-6/blob/main/docs/CUSTOM.md). The links below install AMB-1.
+
 AMB-1 turns your M-VAVE FM-1 into a generative ambient machine, inspired by Brian Eno's
 *Music for Airports*. Switch it on and it starts playing by itself. You'll hear breathing voices,
 soft bells on tape loops of different lengths, a gliding bass and quiet Euclidean percussion, all
