@@ -96,8 +96,8 @@ filter with a sweep. The screen draws the waveform and the filter as you turn.
 
 ## What has been tested
 
-Version 0.6 was installed on a real FM-1 over another custom firmware, and it runs well there. Its CPU load there has not been
-measured. The screenshots here come from the simulator, which runs the firmware's own code. The other open points are at the end of
+The 0.7 release was tested on a real FM-1: installed over the official V15 and over another custom firmware, and left again for
+another one. Its CPU load there has not been measured. The screenshots here come from the simulator, which runs the firmware's own code. The other open points are at the end of
 [docs/CUSTOM.md](docs/CUSTOM.md).
 
 ## Building and testing
