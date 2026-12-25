@@ -15,6 +15,8 @@ Do it again to change back. The eight pieces start with the scale, the custom on
 
 ## Custom pieces
 
+![Six loops in a custom piece](img/reel6/loops.png)
+
 Turn PRESETS past the eighth piece: Custom 1 to Custom 4. Each has six loops. A loop has its own instrument and its own
 length in beats, so the loops drift against each other.
 
@@ -90,6 +92,8 @@ They sound as long as the note is held, and never the same twice. The note and T
 HOME + OCT+ on Vinyl, Hiss or Drone makes one note as long as the loop, so it plays all the time.
 
 ## User sounds
+
+![The Filter page of a User sound](img/reel6/user-filter.png)
 
 Eight sounds of your own, shared by all custom pieces and saved with SAVE. Choose User 1 to 8 with Sound, then press ARP
 again for each of three pages. Changes are heard at once, on notes already sounding too.
